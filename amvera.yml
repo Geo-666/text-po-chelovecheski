@@ -1,0 +1,24 @@
+# Конфигурация Amvera Cloud для приложения «Текст по-человечески».
+# Подробная инструкция: docs/amvera.md
+#
+# Amvera собирает проект в образе node:22, выполняет npm install,
+# затем запускает `node server/index.js` и проксирует HTTPS на порт 3000.
+# Постоянное хранилище монтируется в /data — там лежит SQLite-база.
+
+meta:
+  environment: node
+  toolchain:
+    name: npm
+    version: 22
+
+build:
+  # Amvera уже выполнил npm install; убираем devDependencies
+  # (pdfkit нужен только тестам и в работе сервера не участвует).
+  additionalCommands: npm prune --omit=dev
+
+run:
+  scriptName: server/index.js
+  containerPort: 3000
+  # Папка постоянного хранилища. server/config.js при AMVERA=1
+  # использует /data автоматически, поэтому DATA_DIR задавать не нужно.
+  persistenceMount: /data

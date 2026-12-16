@@ -12,6 +12,7 @@
 | `PORT` | `3000` | Порт HTTP-сервера |
 | `DATA_DIR` | `./data` | Каталог БД |
 | `DB_PATH` | `<DATA_DIR>/app.db` | Путь к файлу SQLite |
+| `SQLITE_JOURNAL_MODE` | `WAL` (локально), `DELETE` на Amvera | Режим журнала SQLite |
 | `TTL_DAYS` | `10` | Срок хранения текстов, истории, документов и сессий, дней |
 | `GIGACHAT_CRED` | пусто | Ключ авторизации GigaChat; без него нейросеть выключена |
 | `GIGACHAT_SCOPE` | `GIGACHAT_API_PERS` | Область API GigaChat |
@@ -33,7 +34,7 @@
 | `SMTP_FROM` | `Текст по-человечески <no-reply@localhost>` | Отправитель в письме |
 | `APP_BASE_URL` | `http://localhost:<PORT>` | База для ссылок восстановления в письмах |
 
-`.env` читается при старте (`process.loadEnvFile`); если файла нет — используются значения по умолчанию. Настройка GigaChat описана в `docs/gigachat.md`, VK-бота — в `docs/vk-bot.md`, восстановления пароля — в `docs/password-reset.md`.
+`.env` читается при старте (`process.loadEnvFile`); если файла нет — используются значения по умолчанию. Настройка GigaChat описана в `docs/gigachat.md`, VK-бота — в `docs/vk-bot.md`, восстановления пароля — в `docs/password-reset.md`. Секреты можно задать в base64 через `GIGACHAT_CRED_B64`, `VK_GROUP_TOKEN_B64`, `SMTP_PASS_B64` — это нужно на хостингах, которые не принимают спецсимволы (например, Amvera).
 
 ## Запуск
 
@@ -94,6 +95,17 @@ Windows Task Scheduler: программа `node`, аргументы `server\cl
 7. При публичном доступе закрыть `/api/metrics` на прокси.
 8. Если включена нейросеть: положить `certs/russian_trusted_root_ca.crt`, задать `GIGACHAT_CRED` в `.env` на сервере (вручную, не через git) и убедиться, что `.env` недоступен по HTTP.
 9. Если включён VK-бот: задать `VK_GROUP_TOKEN` и `VK_GROUP_ID` в `.env` на сервере (вручную, не через git), в сообществе включить Long Poll API и событие «Входящие сообщения», проверить ответ на команду `статистика`.
+
+## Деплой на Amvera
+
+Для российского PaaS в проекте есть `amvera.yml` и `.node-version`.
+Пошаговая инструкция — в `docs/amvera.md`. Кратко: создать приложение типа
+«Приложение» → скопировать адрес из вкладки «Репозиторий» → `git remote add
+amvera <адрес>` → `git push amvera main:master` → задать секреты во вкладке
+«Переменные» → привязать бесплатный домен → проверить `GET /api/health`.
+На Amvera `DATA_DIR` автоматически равен `/data` (постоянное хранилище), а
+SQLite работает в режиме `journal_mode = DELETE` — платформа не рекомендует
+WAL на сетевом диске.
 
 ## Деплой на Render
 

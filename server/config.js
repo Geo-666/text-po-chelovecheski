@@ -9,7 +9,25 @@ try {
   // .env не обязателен
 }
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-export const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, 'data');
+// На Amvera постоянное хранилище монтируется в /data, а переменная AMVERA=1
+// выставляется платформой. Локально и на других хостингах — ./data.
+const DEFAULT_DATA_DIR = process.env.AMVERA === '1' ? '/data' : path.join(ROOT_DIR, 'data');
+export const DATA_DIR = process.env.DATA_DIR || DEFAULT_DATA_DIR;
+
+/* Секрет можно задать обычной переменной или в base64 через <ИМЯ>_B64.
+ * Второй вариант нужен на хостингах, которые ломаются на спецсимволах
+ * (например, Amvera). Поддерживаются base64 и base64url без padding.
+ */
+function readSecret(name) {
+  const encoded = (process.env[`${name}_B64`] || '').trim();
+  if (encoded) {
+    const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const decoded = Buffer.from(padded, 'base64').toString('utf8');
+    if (decoded) return decoded;
+  }
+  return process.env[name] || '';
+}
 
 const ttlRaw = Number(process.env.TTL_DAYS);
 export const TTL_DAYS = Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 10;
@@ -36,7 +54,7 @@ export const SMTP_HOST = (process.env.SMTP_HOST || '').trim();
 export const SMTP_PORT = Number(process.env.SMTP_PORT) > 0 ? Number(process.env.SMTP_PORT) : 587;
 export const SMTP_SECURE = process.env.SMTP_SECURE === '1' || process.env.SMTP_SECURE === 'true';
 export const SMTP_USER = (process.env.SMTP_USER || '').trim();
-export const SMTP_PASS = process.env.SMTP_PASS || '';
+export const SMTP_PASS = readSecret('SMTP_PASS');
 export const SMTP_FROM = (process.env.SMTP_FROM || 'Текст по-человечески <no-reply@localhost>').trim();
 
 export const ALLOWED_EXTENSIONS = ['.docx', '.pdf'];
@@ -53,9 +71,9 @@ export const STYLE_LABELS = {
  * логи или ответы API. См. docs/gigachat.md.
  */
 export const GIGACHAT_DISABLED = process.env.GIGACHAT_DISABLED === '1';
-export const GIGACHAT_CRED = (process.env.GIGACHAT_CRED || '').trim();
+export const GIGACHAT_CRED = readSecret('GIGACHAT_CRED').trim();
 export const GIGACHAT_CLIENT_ID = (process.env.GIGACHAT_CLIENT_ID || '').trim();
-export const GIGACHAT_CLIENT_SECRET = (process.env.GIGACHAT_CLIENT_SECRET || '').trim();
+export const GIGACHAT_CLIENT_SECRET = readSecret('GIGACHAT_CLIENT_SECRET').trim();
 export const GIGACHAT_SCOPE = (process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_PERS').trim();
 export const GIGACHAT_MODEL = (process.env.GIGACHAT_MODEL || 'GigaChat-2').trim();
 export const GIGACHAT_OAUTH_URL = (process.env.GIGACHAT_OAUTH_URL || 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth').trim();
@@ -71,7 +89,7 @@ export const GIGACHAT_TIMEOUT_MS = Number(process.env.GIGACHAT_TIMEOUT_MS) > 0
  * попадает в код, логи или ответы API. См. docs/vk-bot.md.
  */
 export const VK_BOT_ENABLED = process.env.VK_BOT_ENABLED !== '0';
-export const VK_GROUP_TOKEN = (process.env.VK_GROUP_TOKEN || '').trim();
+export const VK_GROUP_TOKEN = readSecret('VK_GROUP_TOKEN').trim();
 export const VK_GROUP_ID = (process.env.VK_GROUP_ID || '').trim();
 export const VK_API_VERSION = (process.env.VK_API_VERSION || '5.199').trim();
 export const VK_LONG_POLL_WAIT = Number(process.env.VK_LONG_POLL_WAIT) > 0

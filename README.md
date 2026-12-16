@@ -33,12 +33,26 @@ npm test         # тесты (движок, сверка фактов, API)
 npm run cleanup  # ручная очистка истёкших записей по TTL
 ```
 
-### Деплой на Render (Node.js)
+### Деплой на Amvera (Node.js, Россия)
 
-В проекте есть `render.yaml` (Blueprint) и `.node-version` (Node 22).
-Загрузите код в GitHub (без `.env`, `node_modules` и `data`) → в Render
+В проекте есть `amvera.yml` и `.node-version` (Node 22). Создайте на
+[amvera.ru](https://amvera.ru) приложение типа «Приложение», скопируйте
+адрес репозитория из вкладки «Репозиторий» и отправьте код:
+
+```bash
+git remote add amvera https://git.amvera.ru/ВАШ_ЛОГИН/text-po-chelovecheski
+git push amvera main:master
+```
+
+Секреты (GigaChat, VK, SMTP) впишите во вкладке «Переменные» и перезапустите
+приложение. База SQLite автоматически хранится в `/data`. Подробная
+пошаговая инструкция — в `docs/amvera.md`.
+
+### Деплой на Render (альтернатива)
+
+В проекте есть `render.yaml` (Blueprint). Загрузите код в GitHub → в Render
 **New → Blueprint** → выберите репозиторий → **Apply** → впишите секреты
-в панели Environment. Подробная пошаговая инструкция — в `docs/render.md`.
+в панели Environment. Инструкция — в `docs/render.md`.
 
 Важно: PythonAnywhere не подходит — он запускает только Python/Flask, а
 проект написан на Node.js.
@@ -114,6 +128,7 @@ docs/
   vk-bot.md           VK-бот: команды, куда вписать ключ сообщества
   password-reset.md   восстановление пароля, настройка SMTP
   render.md           деплой на Render: пошаговая инструкция
+  amvera.md           деплой на Amvera: пошаговая инструкция
   api-contract.md     контракт API и коды ошибок
   db-schema.sql       схема БД
   analytics-events.md события и метрики

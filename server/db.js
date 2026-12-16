@@ -7,7 +7,13 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const dbPath = process.env.DB_PATH || path.join(DATA_DIR, 'app.db');
 export const db = new DatabaseSync(dbPath);
 
-db.exec('PRAGMA journal_mode = WAL;');
+// Amvera не рекомендует WAL на постоянном хранилище: там используем DELETE.
+const JOURNAL_MODES = new Set(['WAL', 'DELETE', 'TRUNCATE', 'PERSIST', 'MEMORY']);
+const requestedJournal = (process.env.SQLITE_JOURNAL_MODE || '').toUpperCase();
+const journalMode = JOURNAL_MODES.has(requestedJournal)
+  ? requestedJournal
+  : (process.env.AMVERA === '1' ? 'DELETE' : 'WAL');
+db.exec(`PRAGMA journal_mode = ${journalMode};`);
 db.exec('PRAGMA foreign_keys = ON;');
 
 db.exec(`

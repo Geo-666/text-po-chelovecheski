@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" fill="none">
+  <circle cx="160" cy="120" r="104" fill="#2A1B14"/>
+  <rect x="72" y="64" width="140" height="126" rx="18" fill="#FBF5EA" stroke="#E3D3BC" stroke-width="2"/>
+  <rect x="72" y="64" width="140" height="34" rx="18" fill="#D9A441"/>
+  <rect x="72" y="86" width="140" height="12" fill="#D9A441"/>
+  <rect x="98" y="52" width="12" height="26" rx="6" fill="#FBF5EA"/>
+  <rect x="174" y="52" width="12" height="26" rx="6" fill="#FBF5EA"/>
+  <rect x="96" y="118" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <rect x="130" y="118" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <rect x="164" y="118" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <rect x="96" y="150" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <rect x="130" y="150" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <rect x="164" y="150" width="24" height="20" rx="6" fill="#E3D3BC"/>
+  <g transform="translate(204 122)">
+    <path d="M22 0h36v10c0 12-10 20-18 24 8 4 18 12 18 24v10H22V58c0-12 10-20 18-24-8-4-18-12-18-24V0z" fill="#1C120E" stroke="#D9A441" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M28 54h24" stroke="#D9A441" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

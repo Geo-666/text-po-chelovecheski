@@ -1,0 +1,261 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { DATA_DIR, TTL_MS } from './config.js';
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const dbPath = process.env.DB_PATH || path.join(DATA_DIR, 'app.db');
+export const db = new DatabaseSync(dbPath);
+
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  consent_at TEXT NOT NULL,
+  consent_version TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  content_text TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS processing_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  style TEXT NOT NULL,
+  original_text TEXT NOT NULL,
+  result_html TEXT NOT NULL,
+  result_text TEXT NOT NULL,
+  facts_verified INTEGER NOT NULL DEFAULT 1,
+  discrepancies TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'done',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_user ON processing_jobs(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS expired_jobs (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  expired_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  event TEXT NOT NULL,
+  meta TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_name ON analytics_events(event, created_at);
+
+CREATE TABLE IF NOT EXISTS usage_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  user_email TEXT,
+  style TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  tokens_prompt INTEGER NOT NULL DEFAULT 0,
+  tokens_completion INTEGER NOT NULL DEFAULT 0,
+  tokens_total INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_created ON usage_log(created_at DESC);
+
+-- Подписчики на автоуведомления VK-бота о каждом запросе.
+-- peer_id — диалог (пользователь или беседа), куда бот присылает уведомления.
+CREATE TABLE IF NOT EXISTS vk_subscribers (
+  peer_id INTEGER PRIMARY KEY,
+  added_at TEXT NOT NULL
+);
+
+-- Одноразовые токены восстановления пароля (хранится SHA-256 от токена).
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id, created_at DESC);
+`);
+
+export const nowIso = () => new Date().toISOString();
+export const expiryIso = (fromMs = Date.now()) => new Date(fromMs + TTL_MS).toISOString();
+
+export function trackEvent(userId, event, meta = {}) {
+  try {
+    db.prepare('INSERT INTO analytics_events (user_id, event, meta, created_at) VALUES (?, ?, ?, ?)')
+      .run(userId ?? null, event, JSON.stringify(meta), nowIso());
+  } catch {
+    // Аналитика не должна ломать основной сценарий
+  }
+}
+
+/**
+ * Учёт запросов на обработку: кто, когда и сколько токенов потрачено.
+ * Нужен для VK-бота и отчётности. Тексты и документы здесь не хранятся.
+ */
+export function recordUsage({
+  userId = null,
+  userEmail = null,
+  style = 'natural',
+  engine = 'rules',
+  tokensPrompt = 0,
+  tokensCompletion = 0,
+  tokensTotal = 0,
+  durationMs = 0,
+  createdAt = nowIso(),
+} = {}) {
+  try {
+    const total = Number.isFinite(tokensTotal) && tokensTotal > 0
+      ? tokensTotal
+      : (Number(tokensPrompt) || 0) + (Number(tokensCompletion) || 0);
+    db.prepare(`
+      INSERT INTO usage_log (
+        user_id, user_email, style, engine,
+        tokens_prompt, tokens_completion, tokens_total, duration_ms, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      userId ?? null,
+      userEmail ? String(userEmail) : null,
+      String(style || 'natural'),
+      String(engine || 'rules'),
+      Math.max(0, Number(tokensPrompt) || 0),
+      Math.max(0, Number(tokensCompletion) || 0),
+      Math.max(0, Number(total) || 0),
+      Math.max(0, Number(durationMs) || 0),
+      createdAt,
+    );
+  } catch {
+    // Учёт не должен ломать обработку текста
+  }
+}
+
+/** Последние запросы (новые сверху) для отчёта VK-бота. */
+export function getRecentUsage(limit = 10) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
+  return db.prepare(`
+    SELECT id, user_id, user_email, style, engine,
+           tokens_prompt, tokens_completion, tokens_total, duration_ms, created_at
+    FROM usage_log
+    ORDER BY created_at DESC, id DESC
+    LIMIT ?
+  `).all(safeLimit);
+}
+
+/** Сводка по запросам: всего запросов, токенов, последний запрос. */
+export function getUsageStats() {
+  const row = db.prepare(`
+    SELECT COUNT(*) AS total_requests,
+           COALESCE(SUM(tokens_total), 0) AS total_tokens,
+           MAX(created_at) AS last_request_at
+    FROM usage_log
+  `).get();
+  return {
+    totalRequests: Number(row.total_requests) || 0,
+    totalTokens: Number(row.total_tokens) || 0,
+    lastRequestAt: row.last_request_at || null,
+  };
+}
+
+/** Подписка диалога VK на автоуведомления о запросах. */export function addVkSubscriber(peerId) {
+  const id = Number(peerId);
+  if (!Number.isFinite(id) || id <= 0) return false;
+  try {
+    db.prepare('INSERT OR IGNORE INTO vk_subscribers (peer_id, added_at) VALUES (?, ?)')
+      .run(id, nowIso());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeVkSubscriber(peerId) {
+  const id = Number(peerId);
+  if (!Number.isFinite(id) || id <= 0) return false;
+  try {
+    db.prepare('DELETE FROM vk_subscribers WHERE peer_id = ?').run(id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isVkSubscriber(peerId) {
+  const id = Number(peerId);
+  if (!Number.isFinite(id) || id <= 0) return false;
+  try {
+    const row = db.prepare('SELECT 1 AS ok FROM vk_subscribers WHERE peer_id = ?').get(id);
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
+export function getVkSubscribers() {
+  try {
+    return db.prepare('SELECT peer_id FROM vk_subscribers ORDER BY added_at ASC, peer_id ASC')
+      .all()
+      .map((row) => Number(row.peer_id));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Удаляет записи с истёкшим сроком хранения (TTL) и оставляет tombstone,
+ * чтобы пользователь увидел состояние «Истёк срок хранения».
+ */
+export function cleanupExpired(now = Date.now()) {
+  const nowStr = new Date(now).toISOString();
+  const expiredJobs = db.prepare('SELECT id, user_id FROM processing_jobs WHERE expires_at <= ?').all(nowStr);
+  const insertTomb = db.prepare('INSERT OR REPLACE INTO expired_jobs (id, user_id, expired_at) VALUES (?, ?, ?)');
+  for (const row of expiredJobs) {
+    insertTomb.run(row.id, row.user_id, nowStr);
+  }
+  const delJobs = db.prepare('DELETE FROM processing_jobs WHERE expires_at <= ?').run(nowStr);
+  const delDocs = db.prepare('DELETE FROM documents WHERE expires_at <= ?').run(nowStr);
+  const delSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowStr);
+  return { jobs: delJobs.changes, documents: delDocs.changes, sessions: delSessions.changes };
+}
+
+export function startCleanupJob(intervalMs = 60 * 60 * 1000) {
+  const run = () => {
+    try {
+      const res = cleanupExpired();
+      if (res.jobs || res.documents || res.sessions) {
+        console.log(`[cleanup] удалено: записей ${res.jobs}, документов ${res.documents}, сессий ${res.sessions}`);
+      }
+    } catch (err) {
+      console.error('[cleanup] ошибка:', err.message);
+    }
+  };
+  run();
+  const timer = setInterval(run, intervalMs);
+  timer.unref?.();
+  return timer;
+}

@@ -1,0 +1,90 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT_DIR = path.resolve(__dirname, '..');
+try {
+  process.loadEnvFile(path.join(ROOT_DIR, '.env'));
+} catch {
+  // .env не обязателен
+}
+export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+export const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, 'data');
+
+const ttlRaw = Number(process.env.TTL_DAYS);
+export const TTL_DAYS = Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 10;
+export const TTL_MS = Math.round(TTL_DAYS * 24 * 60 * 60 * 1000);
+
+export const PORT = Number(process.env.PORT) || 3000;
+export const MAX_TEXT_CHARS = 5000;
+export const MAX_FILE_BYTES = 100 * 1024;
+export const MAX_HTML_BYTES = 200 * 1024;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const MAX_PROCESSING_MS = 30_000;
+export const COOKIE_NAME = 'tph_sid';
+export const CONSENT_VERSION = '2026-12-14';
+// На Render публичный адрес сервиса доступен в RENDER_EXTERNAL_URL.
+export const APP_BASE_URL = (process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).trim();
+export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
+/* ---------------- Почта для восстановления пароля (SMTP) ----------------
+ * Пароль SMTP задаётся только в .env и никогда не попадает в код или логи.
+ * Если SMTP_HOST не задан, письмо не уходит в сеть, а ссылка пишется
+ * в лог сервера (только для локальной разработки). См. docs/password-reset.md.
+ */
+export const SMTP_HOST = (process.env.SMTP_HOST || '').trim();
+export const SMTP_PORT = Number(process.env.SMTP_PORT) > 0 ? Number(process.env.SMTP_PORT) : 587;
+export const SMTP_SECURE = process.env.SMTP_SECURE === '1' || process.env.SMTP_SECURE === 'true';
+export const SMTP_USER = (process.env.SMTP_USER || '').trim();
+export const SMTP_PASS = process.env.SMTP_PASS || '';
+export const SMTP_FROM = (process.env.SMTP_FROM || 'Текст по-человечески <no-reply@localhost>').trim();
+
+export const ALLOWED_EXTENSIONS = ['.docx', '.pdf'];
+export const STYLES = ['natural', 'simple', 'warm', 'business'];
+export const STYLE_LABELS = {
+  natural: 'Естественный',
+  simple: 'Простой',
+  warm: 'Тёплый',
+  business: 'Деловой',
+};
+
+/* ---------------- GigaChat (нейросеть, опционально) ----------------
+ * Ключ задаётся только в файле .env и никогда не попадает в код,
+ * логи или ответы API. См. docs/gigachat.md.
+ */
+export const GIGACHAT_DISABLED = process.env.GIGACHAT_DISABLED === '1';
+export const GIGACHAT_CRED = (process.env.GIGACHAT_CRED || '').trim();
+export const GIGACHAT_CLIENT_ID = (process.env.GIGACHAT_CLIENT_ID || '').trim();
+export const GIGACHAT_CLIENT_SECRET = (process.env.GIGACHAT_CLIENT_SECRET || '').trim();
+export const GIGACHAT_SCOPE = (process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_PERS').trim();
+export const GIGACHAT_MODEL = (process.env.GIGACHAT_MODEL || 'GigaChat-2').trim();
+export const GIGACHAT_OAUTH_URL = (process.env.GIGACHAT_OAUTH_URL || 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth').trim();
+export const GIGACHAT_API_URL = (process.env.GIGACHAT_API_URL || 'https://api.giga.chat/v1/chat/completions').trim();
+export const GIGACHAT_CA_CERT = (process.env.GIGACHAT_CA_CERT || path.join(ROOT_DIR, 'certs', 'russian_trusted_root_ca.crt')).trim();
+export const GIGACHAT_CA_CERT_EXPLICIT = Boolean(process.env.GIGACHAT_CA_CERT);
+export const GIGACHAT_TIMEOUT_MS = Number(process.env.GIGACHAT_TIMEOUT_MS) > 0
+  ? Number(process.env.GIGACHAT_TIMEOUT_MS)
+  : 25_000;
+
+/* ---------------- VK-бот (Long Poll API, опционально) ----------------
+ * Ключ доступа сообщества задаётся только в файле .env и никогда не
+ * попадает в код, логи или ответы API. См. docs/vk-bot.md.
+ */
+export const VK_BOT_ENABLED = process.env.VK_BOT_ENABLED !== '0';
+export const VK_GROUP_TOKEN = (process.env.VK_GROUP_TOKEN || '').trim();
+export const VK_GROUP_ID = (process.env.VK_GROUP_ID || '').trim();
+export const VK_API_VERSION = (process.env.VK_API_VERSION || '5.199').trim();
+export const VK_LONG_POLL_WAIT = Number(process.env.VK_LONG_POLL_WAIT) > 0
+  ? Math.min(Number(process.env.VK_LONG_POLL_WAIT), 90)
+  : 25;
+export const VK_BOT_POLL_INTERVAL_MS = Number(process.env.VK_BOT_POLL_INTERVAL_MS) > 0
+  ? Number(process.env.VK_BOT_POLL_INTERVAL_MS)
+  : 5_000;
+export const VK_TIMEZONE = (process.env.VK_TIMEZONE || 'Europe/Moscow').trim();
+// Дополнительные получатели автоуведомлений о каждом запросе (через запятую).
+// peer_id пользователя или беседы. Подписчики командой «подписаться» в боте
+// хранятся в БД и добавляются к этому списку.
+export const VK_NOTIFY_PEER_IDS = (process.env.VK_NOTIFY_PEER_IDS || '')
+  .split(',')
+  .map((v) => Number(String(v).trim()))
+  .filter((v) => Number.isFinite(v) && v > 0);

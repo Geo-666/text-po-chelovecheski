@@ -1,0 +1,8 @@
+node_modules/
+data/
+server.log
+.env
+*.log
+*.zip
+# Исходные материалы задания (скриншоты, PDF, HTML) — не нужны для деплоя
+Documents/

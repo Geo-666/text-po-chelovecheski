@@ -1,0 +1,157 @@
+# Контракт API
+
+Базовый путь: `/api`. Формат: JSON, кроме загрузки файла (`multipart/form-data`) и экспорта docx (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`). Сессия — cookie `tph_sid` (HttpOnly, SameSite=Lax).
+
+**Доступ только по регистрации.** Обработка текста, загрузка документов, экспорт и история требуют авторизации: без входа ответ `401 AUTH_REQUIRED`. Без авторизации доступны `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/health`, `GET /api/metrics`.
+
+Ошибки: `{ "error": { "code": "...", "message": "...", "доп. поля" } }`.
+
+## Коды ошибок
+
+| Код | HTTP | Когда |
+|-----|------|-------|
+| `EMPTY_TEXT` | 400 | Пустой текст/документ без текста |
+| `TEXT_TOO_LONG` | 400 | Больше 5 000 знаков (`length`, `limit`) |
+| `NOT_RUSSIAN` | 400 | Доля кириллицы < 50% |
+| `UNSUPPORTED_FORMAT` | 400 | Не docx/pdf или файл не читается |
+| `FILE_TOO_LARGE` | 413 | Файл больше 100 KB |
+| `INVALID_STYLE` | 400 | Стиль не из списка |
+| `INVALID_INPUT` | 400 | Некорректные данные запроса |
+| `INVALID_EMAIL` / `WEAK_PASSWORD` | 400 | Ошибки регистрации и пароля |
+| `CONSENT_REQUIRED` | 400 | Нет согласия на ПДн |
+| `EMAIL_TAKEN` | 409 | Email уже зарегистрирован |
+| `INVALID_CREDENTIALS` | 401 | Неверный email/пароль |
+| `INVALID_RESET_TOKEN` | 400 | Ссылка восстановления истекла или уже использована |
+| `MAIL_ERROR` | 502 | Не удалось отправить письмо восстановления |
+| `AUTH_REQUIRED` | 401 | Нужен вход. Все эндпоинты, кроме `/api/auth/*`, `/api/health` и `/api/metrics`, требуют авторизации |
+| `NOT_FOUND` | 404 | Запись не найдена |
+| `EXPIRED` | 410 | Запись удалена по TTL 10 дней |
+| `INVALID_ENGINE` | 400 | Движок не из списка `auto/rules/gigachat` |
+| `GIGACHAT_NOT_CONFIGURED` | 503 | Запрошен движок `gigachat`, но ключ не задан |
+| `GIGACHAT_ERROR` | 502 | Нейросеть вернула ошибку (только при явном `engine: "gigachat"`) |
+| `INTERNAL_ERROR` | 500 | Сбой обработки/сервера |
+
+## Auth
+
+### `POST /api/auth/register`
+Тело: `{ "email": "student@example.com", "password": "минимум 8 символов", "consent": true }`
+Ответ `201`: `{ "user": { "id", "email", "consent_at", "consent_version", "created_at" } }` + `Set-Cookie`.
+
+### `POST /api/auth/login`
+Тело: `{ "email", "password" }`
+Ответ `200`: `{ "user": {...} }` + `Set-Cookie`.
+
+### `POST /api/auth/logout`
+Ответ `200`: `{ "ok": true }`, cookie очищается.
+
+### `GET /api/auth/me`
+Ответ `200`: `{ "user": {...} | null, "stats": { "jobs": n, "documents": n } | null }`.
+
+### `POST /api/auth/forgot`
+Тело: `{ "email": "student@example.com" }`.
+Ответ `200`: `{ "ok": true, "message": "Если такой адрес зарегистрирован, мы отправили письмо..." }`.
+Ответ одинаковый для существующего и несуществующего email.
+В режиме разработки (SMTP не настроен) дополнительно приходит `devResetLink`.
+Подробности — в `docs/password-reset.md`.
+
+### `GET /api/auth/reset/:token`
+Проверяет ссылку. Ответ `200`: `{ "ok": true, "email": "..." }` или `400 INVALID_RESET_TOKEN`.
+
+### `POST /api/auth/reset`
+Тело: `{ "token": "...", "password": "минимум 8 символов" }`.
+Меняет пароль, завершает все сессии и открывает новую.
+Ответ `200`: `{ "ok": true, "user": {...} }` + `Set-Cookie`.
+
+## Документы
+
+### `POST /api/documents/upload` (требует входа)
+`multipart/form-data`, поле `file` (docx или pdf, до 100 KB, текст до 5 000 знаков).
+Ответ `200`: `{ "text": "...", "filename": "...", "size": n, "chars": n }`.
+Документ сохраняется в `documents` с TTL 10 дней.
+
+## Обработка (требует входа)
+
+### `POST /api/process`
+Тело: `{ "text": "...", "style": "natural|simple|warm|business", "engine": "auto|rules|gigachat" }`
+Поле `engine` необязательное: по умолчанию `auto` — нейросеть GigaChat, если
+задан ключ `GIGACHAT_CRED`, иначе движок на правилах. См. `docs/gigachat.md`.
+Ответ `200`:
+```json
+{
+  "saved": true,
+  "job": {
+    "id": 1,
+    "style": "natural",
+    "styleLabel": "Естественный",
+    "engine": "rules",
+    "originalText": "...",
+    "resultHtml": "<p>...</p>",
+    "resultText": "...",
+    "factsVerified": true,
+    "discrepancies": [],
+    "status": "done",
+    "createdAt": "...",
+    "updatedAt": "...",
+    "expiresAt": "..."
+  }
+}
+```
+Обработка доступна только авторизованным пользователям: без входа `401 AUTH_REQUIRED`. Запись всегда сохраняется в `processing_jobs` с TTL 10 дней.
+
+## История (требует входа)
+
+### `GET /api/history?limit=20&offset=0`
+Ответ: `{ "items": [{ "id", "style", "styleLabel", "factsVerified", "status", "createdAt", "updatedAt", "expiresAt", "snippet" }], "total": n, "limit": n, "offset": n }`.
+
+### `GET /api/history/:id`
+Ответ: `{ "job": { ...полная запись, включая originalText, resultHtml, resultText, discrepancies, durationMs } }`.
+`410 EXPIRED` — запись удалена по TTL.
+
+### `PUT /api/history/:id`
+Тело: `{ "resultHtml": "<h2>...</h2><p>...</p>" }` (до 200 KB HTML, санитизируется).
+Пересчитывает `resultText`, `factsVerified`, `discrepancies`.
+Ответ: `{ "job": {...} }`.
+
+### `DELETE /api/history/:id`
+Ответ: `{ "ok": true }`.
+
+### `DELETE /api/history`
+Очищает всю историю пользователя. Ответ: `{ "ok": true, "deleted": n }`.
+
+### `GET /api/history/:id/export`
+Ответ: бинарный docx, `Content-Disposition: attachment; filename="text-po-chelovecheski-<id>.docx"`.
+
+## Экспорт (требует входа)
+
+### `POST /api/export`
+Тело: `{ "html": "<p>...</p>", "title": "Результат обработки" }` (до 200 KB).
+Ответ: бинарный docx.
+
+## Профиль
+
+### `DELETE /api/account`
+Удаляет пользователя, историю, документы, сессии, аналитику. Ответ: `{ "ok": true }`.
+
+## Метрики
+
+### `GET /api/metrics`
+```json
+{
+  "totalUsers": 1,
+  "totalJobs": 5,
+  "processStarted": 7,
+  "processSuccess": 6,
+  "processErrors": 1,
+  "successRate": 0.8571,
+  "avgProcessingMs": 1,
+  "exports": 2,
+  "activeUsersLast7Days": 1,
+  "retention": 0.5,
+  "ttlDays": 10,
+  "generatedAt": "..."
+}
+```
+
+### `GET /api/health`
+`{ "ok": true, "ttlDays": 10, "maxTextChars": 5000, "maxFileBytes": 102400, "ai": { "enabled": false, "model": null } }`.
+Поле `ai.enabled` показывает, включена ли нейросеть (ключ задан). Ключ и токены не раскрываются.

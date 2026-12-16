@@ -1,0 +1,65 @@
+# Render Blueprint для приложения «Текст по-человечески».
+# Подробная инструкция: docs/render.md
+#
+# Как применить:
+# 1. Загрузите проект в репозиторий GitHub (без .env, node_modules и data).
+# 2. В Render: New → Blueprint → выберите репозиторий.
+# 3. Render попросит ввести значения переменных с sync: false — впишите их
+#    вручную в панели. В git и чат секреты не попадают.
+
+services:
+  - type: web
+    name: text-po-chelovecheski
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Каталог SQLite-базы. На бесплатном плане диск эфемерный: данные
+      # сбрасываются при перезапуске и деплое. Для постоянного хранения
+      # подключите платный план и Persistent Disk (см. docs/render.md).
+      - key: DATA_DIR
+        value: ./data
+      - key: TTL_DAYS
+        value: "10"
+      # Публичный адрес для ссылок в письмах восстановления пароля.
+      # Если APP_BASE_URL не задан, config.js берёт RENDER_EXTERNAL_URL.
+      # Для своего домена раскомментируйте и укажите значение в панели:
+      # - key: APP_BASE_URL
+      #   sync: false
+      - key: GIGACHAT_CRED
+        sync: false
+      - key: GIGACHAT_MODEL
+        value: GigaChat-2
+      - key: VK_GROUP_TOKEN
+        sync: false
+      - key: VK_GROUP_ID
+        sync: false
+      - key: VK_TIMEZONE
+        value: Europe/Moscow
+      - key: SMTP_HOST
+        value: smtp.mail.ru
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "1"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+    # Постоянный диск (платный план Starter и выше).
+    # Раскомментируйте блок, замените plan: free на plan: starter
+    # и укажите DATA_DIR=/var/data в envVars выше:
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1

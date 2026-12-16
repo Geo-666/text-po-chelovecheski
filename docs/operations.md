@@ -1,0 +1,105 @@
+# Эксплуатация
+
+## Требования
+- Node.js 22+ (используется встроенный `node:sqlite`).
+- Свободный порт (по умолчанию 3000).
+- Доступ к файловой системе для каталога `data/` (БД SQLite) и `uploads` не нужен — файлы не хранятся на диске, в БД пишется только извлечённый текст.
+
+## Переменные окружения (`.env`)
+
+| Переменная | По умолчанию | Назначение |
+|------------|--------------|------------|
+| `PORT` | `3000` | Порт HTTP-сервера |
+| `DATA_DIR` | `./data` | Каталог БД |
+| `DB_PATH` | `<DATA_DIR>/app.db` | Путь к файлу SQLite |
+| `TTL_DAYS` | `10` | Срок хранения текстов, истории, документов и сессий, дней |
+| `GIGACHAT_CRED` | пусто | Ключ авторизации GigaChat; без него нейросеть выключена |
+| `GIGACHAT_SCOPE` | `GIGACHAT_API_PERS` | Область API GigaChat |
+| `GIGACHAT_MODEL` | `GigaChat-2` | Модель GigaChat |
+| `GIGACHAT_CA_CERT` | `./certs/russian_trusted_root_ca.crt` | Сертификат НУЦ Минцифры |
+| `GIGACHAT_TIMEOUT_MS` | `25000` | Таймаут запроса к нейросети |
+| `GIGACHAT_DISABLED` | `0` | `1` — отключить нейросеть принудительно |
+| `VK_GROUP_TOKEN` | пусто | Ключ доступа сообщества для VK-бота; без него бот выключен |
+| `VK_GROUP_ID` | пусто | Числовой ID сообщества без минуса |
+| `VK_API_VERSION` | `5.199` | Версия VK API |
+| `VK_LONG_POLL_WAIT` | `25` | Ожидание Long Poll, секунд |
+| `VK_TIMEZONE` | `Europe/Moscow` | Часовой пояс в ответах бота |
+| `VK_NOTIFY_PEER_IDS` | пусто | Дополнительные получатели автоуведомлений о запросах (через запятую) |
+| `VK_BOT_ENABLED` | `1` | `0` — отключить VK-бота принудительно |
+| `SMTP_HOST` | пусто | SMTP-сервер для писем восстановления пароля; без него письмо не уходит в сеть |
+| `SMTP_PORT` | `587` | Порт SMTP |
+| `SMTP_SECURE` | `0` | `1` — TLS сразу (порт 465) |
+| `SMTP_USER` / `SMTP_PASS` | пусто | Логин и пароль приложения SMTP (секрет) |
+| `SMTP_FROM` | `Текст по-человечески <no-reply@localhost>` | Отправитель в письме |
+| `APP_BASE_URL` | `http://localhost:<PORT>` | База для ссылок восстановления в письмах |
+
+`.env` читается при старте (`process.loadEnvFile`); если файла нет — используются значения по умолчанию. Настройка GigaChat описана в `docs/gigachat.md`, VK-бота — в `docs/vk-bot.md`, восстановления пароля — в `docs/password-reset.md`.
+
+## Запуск
+
+```bash
+npm install
+npm start        # http://localhost:3000
+npm run dev      # с автоперезапуском
+npm test         # 39 тестов: движок, фактчек, API
+```
+
+## Очистка по TTL (10 дней)
+
+- При старте сервера и далее раз в час выполняется `cleanupExpired()`: удаляются `processing_jobs`, `documents`, `sessions` с `expires_at <= now`, а для удалённых задач пишется tombstone в `expired_jobs`.
+- Дополнительно очистка вызывается перед каждым чтением истории.
+- Ручной запуск для cron/Task Scheduler:
+
+```bash
+npm run cleanup
+```
+
+Пример cron (ежедневно в 03:00):
+
+```
+0 3 * * * cd /opt/text-po-chelovecheski && /usr/bin/node server/cleanup-cli.js >> logs/cleanup.log 2>&1
+```
+
+Windows Task Scheduler: программа `node`, аргументы `server\cleanup-cli.js`, рабочая папка — корень проекта.
+
+Проверка TTL на ускоренном сроке: `TTL_DAYS=0.0001 npm start` (≈ 8,6 секунды) или `TTL_DAYS=1`.
+
+## Обслуживание БД
+
+- Файл `data/app.db` (и WAL-файлы `app.db-wal`, `app.db-shm`) — единственное хранилище. Для бэкапа достаточно скопировать эти файлы при остановленном сервере.
+- Полный сброс: остановить сервер, удалить каталог `data/`.
+
+## Метрики
+
+`GET /api/metrics` возвращает `successRate`, `avgProcessingMs`, `activeUsersLast7Days`, `retention`, `exports`, `totalUsers`, `totalJobs`. Эндпоинт не требует авторизации; при публичном доступе закройте его на reverse-proxy.
+
+## Безопасность
+
+- CSP: `default-src 'self'`, без inline-скриптов, `frame-ancestors 'none'`.
+- Cookie сессии: `HttpOnly; SameSite=Lax; Path=/`. При публикации по HTTPS включите `Secure` в `server/auth.js` (`setSessionCookie`).
+- Пароли: scrypt + случайная соль. Токен сессии хранится в БД только как SHA-256.
+- HTML редактора санитизируется по белому списку тегов.
+- Без `GIGACHAT_CRED` внешних сетевых вызовов при обработке нет: тексты не покидают сервер.
+- С ключом GigaChat текст уходит в `api.giga.chat` по HTTPS. Ключ и токен не пишутся в лог; проверка TLS-сертификатов не отключается. Если персональные данные не должны покидать сервер — не задавайте ключ или выставьте `GIGACHAT_DISABLED=1`.
+- VK-бот: ключ `VK_GROUP_TOKEN` читается только из `.env`, VK API вызывается POST-запросом (токен не попадает в URL), в лог пишутся только события запуска и коды ошибок. Бот видит только метаданные `usage_log` (email, время, токены, стиль).
+
+## Чек-лист деплоя
+
+1. Установить Node.js 22+, выполнить `npm install --omit=dev` (pdfkit нужен только тестам).
+2. Задать `.env` (порт, при необходимости `TTL_DAYS`, `DATA_DIR`).
+3. Запустить `npm start` под process manager (systemd, pm2) или за reverse-proxy с HTTPS.
+4. Настроить cron/планировщик на `server/cleanup-cli.js`.
+5. Проверить `GET /api/health` (в том числе `ai.enabled`) и `GET /api/metrics`.
+6. Проверить регистрацию с согласием, обработку текста, экспорт docx, историю.
+7. При публичном доступе закрыть `/api/metrics` на прокси.
+8. Если включена нейросеть: положить `certs/russian_trusted_root_ca.crt`, задать `GIGACHAT_CRED` в `.env` на сервере (вручную, не через git) и убедиться, что `.env` недоступен по HTTP.
+9. Если включён VK-бот: задать `VK_GROUP_TOKEN` и `VK_GROUP_ID` в `.env` на сервере (вручную, не через git), в сообществе включить Long Poll API и событие «Входящие сообщения», проверить ответ на команду `статистика`.
+
+## Деплой на Render
+
+Для облачного хостинга с Node.js в проекте есть `render.yaml` (Blueprint)
+и `.node-version`. Пошаговая инструкция — в `docs/render.md`. Кратко:
+GitHub-репозиторий без `.env` → Render **New → Blueprint** → ввести секреты
+в панели Environment → проверить `GET /api/health`. На бесплатном плане
+диск эфемерный; для постоянного хранения БД нужен платный план и Persistent
+Disk (`DATA_DIR=/var/data`).

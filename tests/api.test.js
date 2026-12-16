@@ -325,6 +325,15 @@ test('загрузка docx извлекает текст', async () => {
   assert.ok(res.data.text.includes('Иван Петров'));
 });
 
+test('кириллическое имя docx возвращается в правильной кодировке', async () => {
+  const buffer = fs.readFileSync(path.join(FIXTURES, 'sample.docx'));
+  const form = new FormData();
+  form.append('file', new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Отчет классного руководителя.docx');
+  const res = await request('/api/documents/upload', { method: 'POST', formData: form });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.filename, 'Отчет классного руководителя.docx');
+});
+
 test('загрузка pdf на русском извлекает текст', async () => {
   const buffer = fs.readFileSync(path.join(FIXTURES, 'ru.pdf'));
   const form = new FormData();

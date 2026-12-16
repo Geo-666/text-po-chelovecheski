@@ -322,6 +322,16 @@ app.post('/api/auth/reset', async (req, res) => {
 
 /* --------------------------- Документы --------------------------- */
 
+// multer/busboy декодирует имя файла из multipart как latin1, поэтому
+// кириллица в UTF-8 превращается в «ÐÑÑÐµÐ´...». Возвращаем исходный вид,
+// если строка действительно похожа на UTF-8, ошибочно прочитанный как latin1.
+function decodeOriginalName(name) {
+  if (!name || !/[\u0080-\u00ff]/.test(name)) return name;
+  const utf8 = Buffer.from(name, 'latin1').toString('utf8');
+  if (utf8.includes('\uFFFD')) return name;
+  return utf8;
+}
+
 app.post('/api/documents/upload', requireAuth, (req, res) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
@@ -337,7 +347,7 @@ app.post('/api/documents/upload', requireAuth, (req, res) => {
       if (req.file.size > MAX_FILE_BYTES) {
         return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 100 KB. Выберите файл меньше 100 KB.');
       }
-      const filename = req.file.originalname || 'document';
+      const filename = decodeOriginalName(req.file.originalname || 'document');
       const ext = (filename.match(/\.[^.]+$/) || [''])[0].toLowerCase();
       if (!ALLOWED_EXTENSIONS.includes(ext)) {
         return sendError(res, 400, 'UNSUPPORTED_FORMAT', 'Поддерживаются только файлы docx и pdf');

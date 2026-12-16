@@ -129,6 +129,7 @@ docs/
   password-reset.md   восстановление пароля, настройка SMTP
   render.md           деплой на Render: пошаговая инструкция
   amvera.md           деплой на Amvera: пошаговая инструкция
+  transfer-to-laptop.md  перенос проекта и истории Koda Desktop на ноутбук
   api-contract.md     контракт API и коды ошибок
   db-schema.sql       схема БД
   analytics-events.md события и метрики

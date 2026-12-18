@@ -31,6 +31,7 @@ import {
   GIGACHAT_CA_CERT,
   GIGACHAT_CA_CERT_EXPLICIT,
   GIGACHAT_TIMEOUT_MS,
+  GIGACHAT_MAX_TOKENS,
 } from '../config.js';
 
 const USER_AGENT = 'text-po-chelovecheski/1.0';
@@ -216,8 +217,9 @@ async function sendChatRequest(token, payload, timeoutMs) {
  * @returns {Promise<{content: string, usage: object|null, finishReason: string|null}>}
  */
 export async function chatCompletion(systemPrompt, userText, options = {}) {
+  // С запасом на полный пересказ без сокращений: ~1,2 токена на знак + 1000.
   const maxTokens = options.maxTokens
-    || Math.min(4096, Math.max(1024, Math.ceil(userText.length / 2) + 600));
+    || Math.min(GIGACHAT_MAX_TOKENS, Math.max(1024, Math.ceil(userText.length * 1.2) + 1000));
   const payload = {
     model: GIGACHAT_MODEL,
     messages: [

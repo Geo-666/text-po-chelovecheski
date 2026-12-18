@@ -4,7 +4,8 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
-  PORT, PUBLIC_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
+  PORT, PUBLIC_DIR, DATA_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
+  MAX_PROCESSING_MS,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
   APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN,
   RATE_LIMIT_WINDOW_MS, RATE_LIMIT_LOGIN_IP, RATE_LIMIT_LOGIN_EMAIL,
@@ -12,7 +13,7 @@ import {
 } from './config.js';
 import { createRateLimiter } from './rate-limit.js';
 import {
-  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob,
+  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob, wipeAllUsers,
 } from './db.js';
 import {
   registerUser, authenticate, createSession, setSessionCookie, destroySession,
@@ -471,7 +472,7 @@ app.post('/api/process', requireAuth, async (req, res) => {
     let facts;
     try {
       rewritten = engine === 'gigachat'
-        ? await rewriteWithAi(text, style, { deadlineMs: 25_000, strict: engineParam === 'gigachat' })
+        ? await rewriteWithAi(text, style, { deadlineMs: MAX_PROCESSING_MS - 5_000, strict: engineParam === 'gigachat' })
         : { ...rewrite(text, style), engine: 'rules', fallback: false, fallbackReason: null };
       if (rewritten.fallback) {
         // В лог попадает только код причины, без ключей и токенов.
@@ -489,7 +490,7 @@ app.post('/api/process', requireAuth, async (req, res) => {
       throw apiError('INTERNAL_ERROR', 'Не получилось обработать текст. Попробуйте ещё раз — текст сохранился.');
     }
     const durationMs = Date.now() - started;
-    if (durationMs > 30_000) {
+    if (durationMs > MAX_PROCESSING_MS) {
       trackEvent(req.user?.id, 'process_error', { style, engine, reason: 'timeout' });
       throw apiError('INTERNAL_ERROR', 'Обработка заняла слишком много времени. Попробуйте ещё раз.');
     }
@@ -827,6 +828,25 @@ app.use((err, _req, res, next) => {
 
 if (!fs.existsSync(PUBLIC_DIR)) {
   console.warn('Папка public не найдена');
+}
+
+// Полная очистка базы по запросу: задайте WIPE_USERS=<метка> в .env или
+// в панели переменных хостинга и перезапустите приложение. Повторно не
+// сработает, пока метка не изменится (маркер хранится в DATA_DIR).
+const wipeTag = (process.env.WIPE_USERS || '').trim();
+if (wipeTag) {
+  const markerPath = path.join(DATA_DIR, '.wipe-users-marker');
+  let applied = '';
+  try { applied = fs.readFileSync(markerPath, 'utf8').trim(); } catch { /* маркера ещё нет */ }
+  if (applied !== wipeTag) {
+    try {
+      const counts = wipeAllUsers();
+      fs.writeFileSync(markerPath, wipeTag);
+      console.log('[wipe] все аккаунты удалены:', JSON.stringify(counts));
+    } catch (err) {
+      console.error('[wipe] ошибка очистки:', err.message);
+    }
+  }
 }
 
 const server = app.listen(PORT, () => {

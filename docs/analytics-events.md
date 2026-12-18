@@ -21,7 +21,7 @@
 Эндпоинт закрыт: нужен токен `METRICS_TOKEN` из `.env` — `Authorization: Bearer <токен>` (или `X-Metrics-Token`). Если токен не задан, эндпоинт отвечает `404`.
 
 - `successRate` — `process_success / (process_success + process_error)`; цель: отслеживать долю успешных обработок.
-- `avgProcessingMs` — среднее `duration_ms` по сохранённым задачам; критерий: ≤ 30 000 мс.
+- `avgProcessingMs` — среднее `duration_ms` по сохранённым задачам; критерий: ≤ 60 000 мс.
 - `activeUsersLast7Days` — число уникальных `user_id` с событиями за 7 дней.
 - `retention` — доля пользователей, у которых события были минимум в 2 разные даты (прокси удержания).
 - `totalJobs`, `exports`, `totalUsers` — объёмные счётчики.

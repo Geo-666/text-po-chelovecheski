@@ -38,7 +38,9 @@ export const MAX_TEXT_CHARS = 10000;
 export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_HTML_BYTES = 200 * 1024;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const MAX_PROCESSING_MS = 30_000;
+// На длинный текст (до 10 000 знаков) уходит несколько запросов к GigaChat,
+// поэтому запас по времени — 60 секунд.
+export const MAX_PROCESSING_MS = 60_000;
 export const COOKIE_NAME = 'tph_sid';
 export const CONSENT_VERSION = '2026-12-14';
 // На Render публичный адрес сервиса доступен в RENDER_EXTERNAL_URL.
@@ -107,6 +109,11 @@ export const GIGACHAT_CA_CERT_EXPLICIT = Boolean(process.env.GIGACHAT_CA_CERT);
 export const GIGACHAT_TIMEOUT_MS = Number(process.env.GIGACHAT_TIMEOUT_MS) > 0
   ? Number(process.env.GIGACHAT_TIMEOUT_MS)
   : 25_000;
+// Максимум токенов в ответе. Русский текст — примерно 2–3 знака на токен,
+// поэтому 8192 хватает на переписывание исходника до 10 000 знаков.
+export const GIGACHAT_MAX_TOKENS = Number(process.env.GIGACHAT_MAX_TOKENS) > 0
+  ? Number(process.env.GIGACHAT_MAX_TOKENS)
+  : 8192;
 
 /* ---------------- VK-бот (Long Poll API, опционально) ----------------
  * Ключ доступа сообщества задаётся только в файле .env и никогда не

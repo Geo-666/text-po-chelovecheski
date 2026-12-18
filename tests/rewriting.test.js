@@ -81,6 +81,32 @@ test('числа с пробелом и запятой не искажаются
   }
 });
 
+test('промпт нейросети требует сохранять объём текста', async () => {
+  const { buildSystemPrompt } = await import('../server/ai/rewriter.js');
+  for (const style of STYLES) {
+    const prompt = buildSystemPrompt(style);
+    assert.match(prompt, /Не сокращай текст/, `стиль ${style}: нет запрета на сокращение`);
+    assert.match(prompt, /Длина результата должна быть примерно такой же/, `стиль ${style}: нет требования к длине`);
+    assert.ok(!/лаконичный|короткие предложения/i.test(prompt), `стиль ${style}: описание стиля подталкивает к сжатию`);
+  }
+});
+
+test('длинный текст делится на фрагменты для нейросети', async () => {
+  const { splitIntoChunks } = await import('../server/ai/rewriter.js');
+  const sentence = 'В 2026 году школа приняла 320 учеников и открыла 12 кабинетов. ';
+  const longParagraph = sentence.repeat(100); // ~7000 знаков, один абзац
+  const chunks = splitIntoChunks(longParagraph, 2000);
+  assert.ok(chunks.length >= 3, `ожидалось несколько фрагментов, получено ${chunks.length}`);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= 2000, `фрагмент длиннее 2000 знаков: ${chunk.length}`);
+  }
+  const rejoined = chunks.join(' ').replace(/\s+/g, ' ').trim();
+  assert.equal(rejoined, longParagraph.replace(/\s+/g, ' ').trim(), 'фрагменты не должны терять текст');
+
+  const short = splitIntoChunks('Короткий текст. Всего два предложения.', 2000);
+  assert.equal(short.length, 1);
+});
+
 test('разбиение на абзацы сохраняет структуру', () => {
   const paragraphs = splitParagraphs('Первый абзац.\n\nВторой абзац.\nТретья строка.');
   assert.equal(paragraphs.length, 3);

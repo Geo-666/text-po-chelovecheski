@@ -9,33 +9,40 @@
  * сериализуются через очередь.
  */
 import {
-  cleanupText, escapeHtml, normalizeInput, splitParagraphs, rewrite as rulesRewrite,
+  cleanupText, escapeHtml, normalizeInput, splitParagraphs, splitSentences, rewrite as rulesRewrite,
 } from '../rewriting/engine.js';
 import { verifyFacts } from '../factcheck/factcheck.js';
 import { chatCompletion, isGigaChatConfigured, GigaChatError } from './gigachat.js';
 
 const STYLE_INSTRUCTIONS = {
   natural: 'живая, естественная речь без канцелярита и штампов',
-  simple: 'простые короткие предложения, понятные формулировки',
+  simple: 'простые понятные предложения и ясные формулировки, без усложнений',
   warm: 'дружелюбный, человечный, тёплый тон',
-  business: 'деловой, лаконичный тон, по делу',
+  business: 'деловой, собранный тон, по делу, без лишних слов, но со всеми мыслями',
 };
 
 const BASE_INVARIANTS = [
   'Обязательные правила:',
   '- Сохрани смысл, факты, имена собственные, названия организаций, аббревиатуры, числа, даты, время, суммы, проценты и единицы измерения без изменений.',
   '- Не добавляй новых фактов и не удаляй существующие. Не меняй авторскую позицию.',
+  '- Не сокращай текст: сохрани все мысли, детали и примеры исходного текста. Не пересказывай и не выбрасывай предложения.',
+  '- Длина результата должна быть примерно такой же, как у исходного текста (допустимое отклонение — до 15%).',
   '- Не используй Markdown, заголовки, списки и пояснения.',
   '- Верни только переписанный текст на русском языке.',
   '- Сохрани деление на абзацы, если оно есть в исходном тексте.',
 ].join('\n');
 
-function buildSystemPrompt(style, missingFacts) {
+export function buildSystemPrompt(style, missingFacts, options = {}) {
   const styleText = STYLE_INSTRUCTIONS[style] || STYLE_INSTRUCTIONS.natural;
   const lines = [
     `Ты — редактор русского текста. Перепиши текст пользователя в заданном стиле: ${styleText}.`,
     BASE_INVARIANTS,
   ];
+  if (options.partial) {
+    lines.push(
+      'Это часть большого текста. Перепиши её целиком, предложение за предложением, ничего не обобщая и не пропуская.',
+    );
+  }
   if (missingFacts && missingFacts.length) {
     lines.push(
       'В прошлый раз ты изменил или потерял эти данные. Обязательно сохрани их дословно:',
@@ -43,6 +50,57 @@ function buildSystemPrompt(style, missingFacts) {
     );
   }
   return lines.join('\n');
+}
+
+/**
+ * Делит текст на фрагменты до maxChars, чтобы нейросеть не сжимала длинный
+ * текст целиком: абзацы группируются, а слишком большой абзац режется по
+ * предложениям (и, в крайнем случае, по словам).
+ */
+export function splitIntoChunks(text, maxChars = 2000) {
+  const chunks = [];
+  let current = '';
+  const flush = () => {
+    if (current.trim()) chunks.push(current.trim());
+    current = '';
+  };
+  const addParagraph = (paragraph) => {
+    if (current && current.length + 2 + paragraph.length > maxChars) flush();
+    current = current ? `${current}\n\n${paragraph}` : paragraph;
+  };
+
+  for (const paragraph of splitParagraphs(text)) {
+    if (paragraph.length <= maxChars) {
+      addParagraph(paragraph);
+      continue;
+    }
+    flush();
+    let part = '';
+    const flushPart = () => {
+      if (part.trim()) chunks.push(part.trim());
+      part = '';
+    };
+    for (const sentence of splitSentences(paragraph)) {
+      if (sentence.length > maxChars) {
+        flushPart();
+        let wordPart = '';
+        for (const word of sentence.split(/\s+/)) {
+          if (wordPart && wordPart.length + 1 + word.length > maxChars) {
+            chunks.push(wordPart);
+            wordPart = '';
+          }
+          wordPart = wordPart ? `${wordPart} ${word}` : word;
+        }
+        if (wordPart) chunks.push(wordPart);
+        continue;
+      }
+      if (part && part.length + 1 + sentence.length > maxChars) flushPart();
+      part = part ? `${part} ${sentence}` : sentence;
+    }
+    flushPart();
+  }
+  flush();
+  return chunks;
 }
 
 /** Убирает обрамление ```...``` и лишние пробелы, если модель их вернула. */
@@ -119,31 +177,42 @@ export async function rewriteWithAi(text, style, options = {}) {
   try {
     return await enqueue(async () => {
       const normalized = normalizeInput(text);
-      const first = await chatCompletion(buildSystemPrompt(style), normalized, {
-        timeoutHint: Math.max(3000, deadline - Date.now()),
-      });
-      let paragraphs = toParagraphs(first.content);
-      if (!paragraphs.length) {
-        throw new GigaChatError('GIGACHAT_EMPTY_RESPONSE', 'GigaChat вернул пустой ответ');
-      }
+      const chunks = splitIntoChunks(normalized);
+      const partial = chunks.length > 1;
+      const paragraphs = [];
+      let usage = null;
 
-      let usage = first.usage || null;
-      let facts = verifyFacts(normalized, paragraphs.join('\n\n'));
-      if (!facts.verified) {
-        // Одна повторная попытка с явным указанием потерянных данных.
-        const retry = await chatCompletion(
-          buildSystemPrompt(style, facts.discrepancies.map((d) => d.value || d.name || '')),
-          normalized,
-        );
-        usage = addUsage(usage, retry.usage);
-        const retryParagraphs = toParagraphs(retry.content);
-        if (retryParagraphs.length) {
-          const retryFacts = verifyFacts(normalized, retryParagraphs.join('\n\n'));
-          if (retryFacts.verified) {
-            paragraphs = retryParagraphs;
-            facts = retryFacts;
+      for (const chunk of chunks) {
+        const first = await chatCompletion(buildSystemPrompt(style, null, { partial }), chunk, {
+          timeoutHint: Math.max(3000, deadline - Date.now()),
+        });
+        if (first.finishReason === 'length') {
+          console.warn('[gigachat] ответ упёрся в лимит токенов — результат может быть короче исходного');
+        }
+        usage = addUsage(usage, first.usage);
+        let partParagraphs = toParagraphs(first.content);
+        if (!partParagraphs.length) {
+          throw new GigaChatError('GIGACHAT_EMPTY_RESPONSE', 'GigaChat вернул пустой ответ');
+        }
+
+        // Одна повторная попытка с явным указанием потерянных данных — только для этого фрагмента.
+        let facts = verifyFacts(chunk, partParagraphs.join('\n\n'));
+        if (!facts.verified) {
+          const retry = await chatCompletion(
+            buildSystemPrompt(style, facts.discrepancies.map((d) => d.value || d.name || ''), { partial }),
+            chunk,
+          );
+          usage = addUsage(usage, retry.usage);
+          const retryParagraphs = toParagraphs(retry.content);
+          if (retryParagraphs.length) {
+            const retryFacts = verifyFacts(chunk, retryParagraphs.join('\n\n'));
+            if (retryFacts.verified) {
+              partParagraphs = retryParagraphs;
+              facts = retryFacts;
+            }
           }
         }
+        paragraphs.push(...partParagraphs);
       }
 
       return {

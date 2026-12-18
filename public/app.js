@@ -315,7 +315,7 @@ function renderHome() {
           <div class="stack-sm">
             <button type="button" id="process-btn" class="btn btn-primary btn-lg">Изменить текст</button>
             <div id="progress-wrap" class="progress" hidden><div class="progress-bar"></div></div>
-            <p class="hint center">Обработка занимает до 30 секунд. Только русский язык. Текст хранится 10 дней.</p>
+            <p class="hint center">Обработка занимает до 60 секунд. Только русский язык. Текст хранится 10 дней.</p>
           </div>
         </div>
         <aside class="home-aside" aria-hidden="true">

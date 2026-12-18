@@ -98,6 +98,7 @@ server/
   file-text.js        извлечение текста из docx (mammoth) и pdf (pdf-parse)
   docx.js             генерация docx из HTML редактора
   cleanup-cli.js      запуск очистки из cron/планировщика
+  wipe-cli.js         полная очистка пользователей и связанных данных (`npm run wipe`)
   rewriting/
     strategies.js     словари замен и параметры стилей
     engine.js         нормализация, предложения, замены, разбиение длинных предложений

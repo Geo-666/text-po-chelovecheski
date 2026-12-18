@@ -8,7 +8,8 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test tests/",
-    "cleanup": "node server/cleanup-cli.js"
+    "cleanup": "node server/cleanup-cli.js",
+    "wipe": "node server/wipe-cli.js"
   },
   "engines": {
     "node": ">=22"

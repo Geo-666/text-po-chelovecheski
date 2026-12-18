@@ -1,8 +1,10 @@
 # Контракт API
 
-Базовый путь: `/api`. Формат: JSON, кроме загрузки файла (`multipart/form-data`) и экспорта docx (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`). Сессия — cookie `tph_sid` (HttpOnly, SameSite=Lax).
+Базовый путь: `/api`. Формат: JSON, кроме загрузки файла (`multipart/form-data`) и экспорта docx (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`). Сессия — cookie `tph_sid` (HttpOnly, SameSite=Lax; флаг `Secure` выставляется при HTTPS-запросе или если `APP_BASE_URL` начинается с `https://`).
 
-**Доступ только по регистрации.** Обработка текста, загрузка документов, экспорт и история требуют авторизации: без входа ответ `401 AUTH_REQUIRED`. Без авторизации доступны `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `GET /api/health`, `GET /api/metrics`.
+Все ответы содержат заголовки безопасности: CSP, HSTS (`Strict-Transport-Security`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. Ошибки разбора тела (слишком большой запрос, некорректный JSON) возвращаются как JSON без HTML-стектрейса.
+
+**Доступ только по регистрации.** Обработка текста, загрузка документов, экспорт и история требуют авторизации: без входа ответ `401 AUTH_REQUIRED`. Без авторизации доступны `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/forgot`, `GET /api/auth/reset/:token`, `POST /api/auth/reset`, `GET /api/auth/me`, `GET /api/health`. `GET /api/metrics` закрыт: требует токен `METRICS_TOKEN` (заголовок `Authorization: Bearer <токен>` или `X-Metrics-Token`); если токен не задан в `.env`, эндпоинт отвечает `404`.
 
 Ошибки: `{ "error": { "code": "...", "message": "...", "доп. поля" } }`.
 
@@ -15,6 +17,7 @@
 | `NOT_RUSSIAN` | 400 | Доля кириллицы < 50% |
 | `UNSUPPORTED_FORMAT` | 400 | Не docx/pdf или файл не читается |
 | `FILE_TOO_LARGE` | 413 | Файл больше 100 KB |
+| `PAYLOAD_TOO_LARGE` | 413 | Тело запроса больше 300 KB (JSON) |
 | `INVALID_STYLE` | 400 | Стиль не из списка |
 | `INVALID_INPUT` | 400 | Некорректные данные запроса |
 | `INVALID_EMAIL` / `WEAK_PASSWORD` | 400 | Ошибки регистрации и пароля |
@@ -23,7 +26,8 @@
 | `INVALID_CREDENTIALS` | 401 | Неверный email/пароль |
 | `INVALID_RESET_TOKEN` | 400 | Ссылка восстановления истекла или уже использована |
 | `MAIL_ERROR` | 502 | Не удалось отправить письмо восстановления |
-| `AUTH_REQUIRED` | 401 | Нужен вход. Все эндпоинты, кроме `/api/auth/*`, `/api/health` и `/api/metrics`, требуют авторизации |
+| `RATE_LIMITED` | 429 | Слишком много попыток входа или запросов восстановления (`retryAfterSec`, заголовок `Retry-After`) |
+| `AUTH_REQUIRED` | 401 | Нужен вход (или токен метрик для `/api/metrics`) |
 | `NOT_FOUND` | 404 | Запись не найдена |
 | `EXPIRED` | 410 | Запись удалена по TTL 10 дней |
 | `INVALID_ENGINE` | 400 | Движок не из списка `auto/rules/gigachat` |
@@ -40,6 +44,7 @@
 ### `POST /api/auth/login`
 Тело: `{ "email", "password" }`
 Ответ `200`: `{ "user": {...} }` + `Set-Cookie`.
+Rate limit (окно 15 минут): до 30 попыток с одного IP и до 10 на один email; сверх лимита — `429 RATE_LIMITED` с заголовком `Retry-After`.
 
 ### `POST /api/auth/logout`
 Ответ `200`: `{ "ok": true }`, cookie очищается.
@@ -52,6 +57,7 @@
 Ответ `200`: `{ "ok": true, "message": "Если такой адрес зарегистрирован, мы отправили письмо..." }`.
 Ответ одинаковый для существующего и несуществующего email.
 В режиме разработки (SMTP не настроен) дополнительно приходит `devResetLink`.
+Rate limit (окно 15 минут): до 10 запросов с одного IP и до 3 на один email; сверх лимита — `429 RATE_LIMITED` с заголовком `Retry-After`.
 Подробности — в `docs/password-reset.md`.
 
 ### `GET /api/auth/reset/:token`
@@ -135,6 +141,7 @@
 ## Метрики
 
 ### `GET /api/metrics`
+Закрытый эндпоинт: нужен токен `METRICS_TOKEN` из `.env` — `Authorization: Bearer <токен>` (или `X-Metrics-Token: <токен>`). Без токена или с неверным токеном — `401 AUTH_REQUIRED`. Если `METRICS_TOKEN` не задан, эндпоинт отвечает `404 NOT_FOUND`.
 ```json
 {
   "totalUsers": 1,

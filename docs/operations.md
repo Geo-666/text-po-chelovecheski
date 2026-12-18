@@ -72,12 +72,16 @@ Windows Task Scheduler: программа `node`, аргументы `server\cl
 
 ## Метрики
 
-`GET /api/metrics` возвращает `successRate`, `avgProcessingMs`, `activeUsersLast7Days`, `retention`, `exports`, `totalUsers`, `totalJobs`. Эндпоинт не требует авторизации; при публичном доступе закройте его на reverse-proxy.
+`GET /api/metrics` возвращает `successRate`, `avgProcessingMs`, `activeUsersLast7Days`, `retention`, `exports`, `totalUsers`, `totalJobs`. Эндпоинт закрыт: доступен только с токеном `METRICS_TOKEN` из `.env` — заголовок `Authorization: Bearer <токен>` (или `X-Metrics-Token`). Если `METRICS_TOKEN` не задан, эндпоинт отвечает `404`. Токен — секрет: не коммитьте его в git и не передавайте в чат.
 
 ## Безопасность
 
 - CSP: `default-src 'self'`, без inline-скриптов, `frame-ancestors 'none'`.
-- Cookie сессии: `HttpOnly; SameSite=Lax; Path=/`. При публикации по HTTPS включите `Secure` в `server/auth.js` (`setSessionCookie`).
+- HSTS: `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+- Cookie сессии: `HttpOnly; SameSite=Lax; Path=/`. Флаг `Secure` выставляется автоматически для HTTPS-запросов (в том числе через reverse-proxy с `X-Forwarded-Proto: https`) и если `APP_BASE_URL` начинается с `https://`; принудительно — `COOKIE_SECURE=1`.
+- Rate limit входа и восстановления пароля (в памяти процесса, окно 15 минут): вход — 30 попыток на IP и 10 на email; «Забыли пароль?» — 10 запросов на IP и 3 на email. Сверх лимита — `429 RATE_LIMITED` с `Retry-After`. Лимиты переопределяются переменными `RATE_LIMIT_*` (см. `.env.example`).
+- Ошибки express.json (тело больше 300 KB, битый JSON) отдаются как JSON без HTML-стектрейса: `413 PAYLOAD_TOO_LARGE`, `400 INVALID_INPUT`.
+- Политика ПДн (экран `#/privacy`) описывает передачу данных во внешние AI-сервисы нейтрально, без указания конкретного провайдера.
 - Пароли: scrypt + случайная соль. Токен сессии хранится в БД только как SHA-256.
 - HTML редактора санитизируется по белому списку тегов.
 - Без `GIGACHAT_CRED` внешних сетевых вызовов при обработке нет: тексты не покидают сервер.
@@ -90,9 +94,9 @@ Windows Task Scheduler: программа `node`, аргументы `server\cl
 2. Задать `.env` (порт, при необходимости `TTL_DAYS`, `DATA_DIR`).
 3. Запустить `npm start` под process manager (systemd, pm2) или за reverse-proxy с HTTPS.
 4. Настроить cron/планировщик на `server/cleanup-cli.js`.
-5. Проверить `GET /api/health` (в том числе `ai.enabled`) и `GET /api/metrics`.
+5. Проверить `GET /api/health` (в том числе `ai.enabled`) и `GET /api/metrics` с токеном `METRICS_TOKEN` (`Authorization: Bearer <токен>`).
 6. Проверить регистрацию с согласием, обработку текста, экспорт docx, историю.
-7. При публичном доступе закрыть `/api/metrics` на прокси.
+7. При публикации по HTTPS убедиться, что `APP_BASE_URL` начинается с `https://` (тогда cookie получает `Secure` автоматически) или задать `COOKIE_SECURE=1`. Если метрики не нужны, не задавайте `METRICS_TOKEN` — эндпоинт будет отвечать `404`.
 8. Если включена нейросеть: положить `certs/russian_trusted_root_ca.crt`, задать `GIGACHAT_CRED` в `.env` на сервере (вручную, не через git) и убедиться, что `.env` недоступен по HTTP.
 9. Если включён VK-бот: задать `VK_GROUP_TOKEN` и `VK_GROUP_ID` в `.env` на сервере (вручную, не через git), в сообществе включить Long Poll API и событие «Входящие сообщения», проверить ответ на команду `статистика`.
 

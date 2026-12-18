@@ -108,6 +108,7 @@ git push amvera main:master
 | `SMTP_PASS` | пароль для внешних приложений Mail.ru |
 | `GIGACHAT_CRED` | ключ GigaChat |
 | `VK_GROUP_TOKEN` | ключ доступа сообщества VK |
+| `METRICS_TOKEN` | необязательный токен для `GET /api/metrics`; без него эндпоинт отвечает `404` |
 
 `DATA_DIR` задавать не нужно: при `AMVERA=1` код использует `/data`.
 `PORT` тоже не задавайте — Amvera управляет портом через `amvera.yml`.
@@ -120,7 +121,7 @@ git push amvera main:master
 В документации Amvera есть предупреждение: спецсимволы и кавычки в
 значении могут вызвать ошибку развёртывания. На этот случай код понимает
 base64-варианты: `SMTP_PASS_B64`, `GIGACHAT_CRED_B64`,
-`VK_GROUP_TOKEN_B64`, `GIGACHAT_CLIENT_SECRET_B64`.
+`VK_GROUP_TOKEN_B64`, `GIGACHAT_CLIENT_SECRET_B64`, `METRICS_TOKEN_B64`.
 
 Закодируйте значение в PowerShell:
 
@@ -144,7 +145,8 @@ base64-варианты: `SMTP_PASS_B64`, `GIGACHAT_CRED_B64`,
    APP_BASE_URL=https://ВАШ-АДРЕС
    ```
    Без этого ссылка в письме восстановления пароля будет вести на
-   `localhost`.
+   `localhost`. Если адрес начинается с `https://`, cookie сессии
+   автоматически получает флаг `Secure`.
 5. Перезапустите приложение.
 
 Выдача SSL-сертификата может занять несколько минут.

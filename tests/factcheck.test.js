@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  extractNumbers, extractNames, extractSignificantTokens, verifyFacts,
+  extractNumbers, extractNames, extractSignificantTokens, extractDates, verifyFacts,
 } from '../server/factcheck/factcheck.js';
 
 test('числа: даты, время, суммы, проценты, разряды', () => {
@@ -69,4 +69,32 @@ test('аббревиатуры проверяются точно', () => {
 test('текст без значимых токенов считается проверенным', () => {
   const facts = verifyFacts('Это простой текст без чисел и имён.', 'Это простой текст без чисел и имён.');
   assert.equal(facts.verified, true);
+});
+
+test('даты извлекаются в разных форматах в единый ключ', () => {
+  const dates = extractDates('15.05.2026, 2026-05-15, 15 мая 2026 года, 01/02/2025');
+  assert.ok(dates.has('2026-05-15'));
+  assert.ok(dates.has('2025-02-01'));
+});
+
+test('дата в другом формате не считается потерянной', () => {
+  const facts = verifyFacts('Собрание прошло 15.05.2026.', 'Собрание прошло 15 мая 2026 года.');
+  assert.equal(facts.verified, true, JSON.stringify(facts.discrepancies));
+});
+
+test('словесная дата и числовая дата считаются одной датой', () => {
+  const facts = verifyFacts('Приказ от 15 мая 2026 года.', 'Приказ от 15.05.2026.');
+  assert.equal(facts.verified, true, JSON.stringify(facts.discrepancies));
+});
+
+test('изменение даты в другом формате фиксируется', () => {
+  const facts = verifyFacts('Собрание прошло 15.05.2026.', 'Собрание прошло 15 мая 2025 года.');
+  assert.equal(facts.verified, false);
+  assert.ok(facts.discrepancies.some((d) => d.value === '15.05.2026'));
+});
+
+test('пропуск даты фиксируется', () => {
+  const facts = verifyFacts('Собрание прошло 15.05.2026.', 'Собрание прошло.');
+  assert.equal(facts.verified, false);
+  assert.ok(facts.discrepancies.some((d) => d.value === '15.05.2026'));
 });

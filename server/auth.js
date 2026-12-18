@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { db, nowIso, trackEvent } from './db.js';
 import {
-  COOKIE_NAME, CONSENT_VERSION, SESSION_TTL_MS,
+  COOKIE_NAME, CONSENT_VERSION, SESSION_TTL_MS, COOKIE_SECURE,
 } from './config.js';
 import { parseCookies, sendError } from './http.js';
 
@@ -90,12 +90,28 @@ export function createSession(userId) {
   return token;
 }
 
-export function setSessionCookie(res, token) {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`);
+/** Запрос пришёл по HTTPS: напрямую или через reverse-proxy (Amvera/Render). */
+function isHttpsRequest(req) {
+  if (!req) return false;
+  if (req.secure) return true;
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
 }
 
-export function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+/** Secure ставим при HTTPS-запросе или если публичный адрес приложения https. */
+function cookieSecurity(req) {
+  return COOKIE_SECURE || isHttpsRequest(req) ? '; Secure' : '';
+}
+
+export function setSessionCookie(res, token, req) {
+  res.setHeader(
+    'Set-Cookie',
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax${cookieSecurity(req)}; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  );
+}
+
+export function clearSessionCookie(res, req) {
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax${cookieSecurity(req)}; Max-Age=0`);
 }
 
 export function destroySession(req, res) {
@@ -103,7 +119,7 @@ export function destroySession(req, res) {
   if (token) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
   }
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
 }
 
 export function getUserByRequest(req) {

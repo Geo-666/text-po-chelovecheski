@@ -32,8 +32,8 @@ async function waitForHealth() {
 }
 
 async function request(pathname, options = {}) {
-  const { method = 'GET', json, formData, useAuth = true } = options;
-  const headers = {};
+  const { method = 'GET', json, formData, useAuth = true, headers: extraHeaders = {} } = options;
+  const headers = { ...extraHeaders };
   if (useAuth && cookie) headers.Cookie = cookie;
   let body;
   if (formData) {
@@ -74,6 +74,10 @@ before(async () => {
       // Почта и VK-бот в тестах отключены, даже если настроены в .env.
       SMTP_HOST: '',
       VK_BOT_ENABLED: '0',
+      // Адрес и токен метрик задаются тестами, а не берутся из .env.
+      APP_BASE_URL: BASE,
+      COOKIE_SECURE: '0',
+      METRICS_TOKEN: 'test-metrics-token',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -476,6 +480,21 @@ test('выход и повторный вход', async () => {
   assert.equal(wrong.data.error.code, 'INVALID_CREDENTIALS');
 });
 
+test('Secure-cookie выставляется для HTTPS-запроса', async () => {
+  const res = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Forwarded-Proto': 'https',
+    },
+    body: JSON.stringify({ email: 'student@example.com', password: 'newpassword123' }),
+  });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie') || '';
+  assert.match(setCookie, /;\s*Secure/i, `ожидался Secure в cookie: ${setCookie}`);
+  assert.match(setCookie, /HttpOnly/i);
+});
+
 test('TTL 10 дней: истёкшая запись удаляется и отдаёт состояние «Истёк срок хранения»', async () => {
   const process = await request('/api/process', {
     method: 'POST',
@@ -497,8 +516,84 @@ test('TTL 10 дней: истёкшая запись удаляется и от�
   assert.equal(again.status, 410);
 });
 
-test('метрики собираются', async () => {
-  const res = await request('/api/metrics');
+test('заголовки безопасности: HSTS, CSP, nosniff', async () => {
+  const res = await request('/api/health');
+  assert.match(res.headers.get('strict-transport-security') || '', /max-age=\d+/);
+  assert.ok((res.headers.get('content-security-policy') || '').includes("default-src 'self'"));
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+});
+
+test('413: слишком большой JSON отдаётся как JSON без стектрейса', async () => {
+  const huge = 'а'.repeat(400 * 1024);
+  const res = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'student@example.com', password: huge }),
+  });
+  assert.equal(res.status, 413);
+  assert.match(res.headers.get('content-type') || '', /application\/json/);
+  const data = await res.json();
+  assert.equal(data.error.code, 'PAYLOAD_TOO_LARGE');
+  const raw = JSON.stringify(data);
+  assert.ok(!/stack|SyntaxError|PayloadTooLargeError/i.test(raw), 'в ответе не должно быть стектрейса');
+});
+
+test('rate limit на вход: перебор пароля блокируется 429', async () => {
+  const email = 'ratelimit-login@example.com';
+  for (let i = 0; i < 10; i += 1) {
+    const res = await request('/api/auth/login', {
+      method: 'POST',
+      json: { email, password: 'wrong-password' },
+      useAuth: false,
+    });
+    assert.equal(res.status, 401);
+  }
+  const blocked = await request('/api/auth/login', {
+    method: 'POST',
+    json: { email, password: 'wrong-password' },
+    useAuth: false,
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.data.error.code, 'RATE_LIMITED');
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+});
+
+test('rate limit на восстановление пароля: спам запросами блокируется 429', async () => {
+  const email = 'ratelimit-forgot@example.com';
+  for (let i = 0; i < 3; i += 1) {
+    const res = await request('/api/auth/forgot', {
+      method: 'POST',
+      json: { email },
+      useAuth: false,
+    });
+    assert.equal(res.status, 200);
+  }
+  const blocked = await request('/api/auth/forgot', {
+    method: 'POST',
+    json: { email },
+    useAuth: false,
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.data.error.code, 'RATE_LIMITED');
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+});
+
+test('метрики закрыты: без токена 401, с токеном доступны', async () => {
+  const denied = await request('/api/metrics', { useAuth: false });
+  assert.equal(denied.status, 401);
+  assert.equal(denied.data.error.code, 'AUTH_REQUIRED');
+
+  const wrong = await request('/api/metrics', {
+    useAuth: false,
+    headers: { Authorization: 'Bearer wrong-token' },
+  });
+  assert.equal(wrong.status, 401);
+
+  const res = await request('/api/metrics', {
+    useAuth: false,
+    headers: { Authorization: 'Bearer test-metrics-token' },
+  });
   assert.equal(res.status, 200);
   assert.ok(res.data.totalUsers >= 1);
   assert.ok(res.data.processSuccess > 0);

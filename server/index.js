@@ -1,12 +1,16 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
   PORT, PUBLIC_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
-  APP_BASE_URL, PASSWORD_RESET_TTL_MS,
+  APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN,
+  RATE_LIMIT_WINDOW_MS, RATE_LIMIT_LOGIN_IP, RATE_LIMIT_LOGIN_EMAIL,
+  RATE_LIMIT_FORGOT_IP, RATE_LIMIT_FORGOT_EMAIL,
 } from './config.js';
+import { createRateLimiter } from './rate-limit.js';
 import {
   db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob,
 } from './db.js';
@@ -32,6 +36,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  // HSTS: браузеры запоминают, что сайт доступен только по HTTPS.
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -79,6 +85,8 @@ function handleError(err, res) {
       WEAK_PASSWORD: 400,
       INVALID_PASSWORD: 400,
       MAIL_ERROR: 502,
+      PAYLOAD_TOO_LARGE: 413,
+      RATE_LIMITED: 429,
     };
     const status = statusMap[err.code] || 400;
     return sendError(res, status, err.code, err.message, err.extra || {});
@@ -206,6 +214,47 @@ function findOwnedJob(req, id) {
   throw apiError('NOT_FOUND', 'Запись не найдена');
 }
 
+/* --------------------- Защита от перебора (rate limit) --------------------- */
+
+const loginIpLimiter = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, max: RATE_LIMIT_LOGIN_IP });
+const loginEmailLimiter = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, max: RATE_LIMIT_LOGIN_EMAIL });
+const forgotIpLimiter = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, max: RATE_LIMIT_FORGOT_IP });
+const forgotEmailLimiter = createRateLimiter({ windowMs: RATE_LIMIT_WINDOW_MS, max: RATE_LIMIT_FORGOT_EMAIL });
+
+/** IP клиента: за reverse-proxy (Amvera/Render) берём первый адрес X-Forwarded-For. */
+function clientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || req.socket?.remoteAddress || 'unknown';
+}
+
+function emailKey(req) {
+  const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
+  return email ? `email:${email}` : null;
+}
+
+function rateLimit(limiter, keyFn, message) {
+  return (req, res, next) => {
+    const key = keyFn(req);
+    if (!key) return next();
+    const result = limiter.consume(key);
+    if (!result.allowed) {
+      res.setHeader('Retry-After', String(result.retryAfterSec));
+      return sendError(res, 429, 'RATE_LIMITED', message, { retryAfterSec: result.retryAfterSec });
+    }
+    return next();
+  };
+}
+
+const loginRateLimit = [
+  rateLimit(loginIpLimiter, (req) => `ip:${clientIp(req)}`, 'Слишком много попыток входа. Попробуйте через несколько минут.'),
+  rateLimit(loginEmailLimiter, emailKey, 'Слишком много попыток входа для этого email. Попробуйте через несколько минут.'),
+];
+
+const forgotRateLimit = [
+  rateLimit(forgotIpLimiter, (req) => `ip:${clientIp(req)}`, 'Слишком много запросов восстановления. Попробуйте через несколько минут.'),
+  rateLimit(forgotEmailLimiter, emailKey, 'Слишком много запросов восстановления для этого email. Попробуйте через несколько минут.'),
+];
+
 /* ------------------------------ Auth ------------------------------ */
 
 app.post('/api/auth/register', (req, res) => {
@@ -213,19 +262,19 @@ app.post('/api/auth/register', (req, res) => {
     const { email, password, consent } = req.body || {};
     const user = registerUser({ email, password, consent });
     const token = createSession(user.id);
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, req);
     res.status(201).json({ user });
   } catch (err) {
     handleError(err, res);
   }
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', ...loginRateLimit, (req, res) => {
   try {
     const { email, password } = req.body || {};
     const user = authenticate({ email, password });
     const token = createSession(user.id);
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, req);
     res.json({
       user: {
         id: user.id,
@@ -254,7 +303,7 @@ app.get('/api/auth/me', (req, res) => {
 
 /* --------------------- Восстановление пароля ---------------------- */
 
-app.post('/api/auth/forgot', async (req, res) => {
+app.post('/api/auth/forgot', ...forgotRateLimit, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     if (!isValidEmail(email)) {
@@ -313,7 +362,7 @@ app.post('/api/auth/reset', async (req, res) => {
     const userId = resetPasswordWithToken(token, password);
     const user = db.prepare('SELECT id, email, consent_at, consent_version, created_at FROM users WHERE id = ?').get(userId);
     const sessionToken = createSession(user.id);
-    setSessionCookie(res, sessionToken);
+    setSessionCookie(res, sessionToken, req);
     return res.json({ ok: true, user });
   } catch (err) {
     return handleError(err, res);
@@ -652,7 +701,7 @@ app.delete('/api/account', requireAuth, (req, res) => {
     db.prepare('DELETE FROM expired_jobs WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM analytics_events WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
-    clearSessionCookie(res);
+    clearSessionCookie(res, req);
     trackEvent(null, 'account_deleted', {});
     res.json({ ok: true });
   } catch (err) {
@@ -662,7 +711,27 @@ app.delete('/api/account', requireAuth, (req, res) => {
 
 /* ----------------------------- Метрики ---------------------------- */
 
-app.get('/api/metrics', (_req, res) => {
+/** Проверяет токен метрик (Authorization: Bearer ... или X-Metrics-Token). */
+function isMetricsAuthorized(req) {
+  if (!METRICS_TOKEN) return false;
+  const header = String(req.headers.authorization || '');
+  const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+  const provided = bearer || String(req.headers['x-metrics-token'] || '').trim();
+  if (!provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(METRICS_TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+app.get('/api/metrics', (req, res) => {
+  // Метрики закрыты: доступны только с токеном METRICS_TOKEN из .env.
+  if (!METRICS_TOKEN) {
+    return sendError(res, 404, 'NOT_FOUND', 'Метод API не найден');
+  }
+  if (!isMetricsAuthorized(req)) {
+    res.setHeader('WWW-Authenticate', 'Bearer');
+    return sendError(res, 401, 'AUTH_REQUIRED', 'Требуется токен метрик');
+  }
   try {
     const count = (sql, ...params) => Number(db.prepare(sql).get(...params)?.c || 0);
     const totalUsers = count('SELECT COUNT(*) AS c FROM users');
@@ -736,6 +805,22 @@ app.use('/api', (_req, res) => {
 
 app.get('*', (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
+/* --------------------- Обработка ошибок Express -------------------- */
+
+// Ошибки express.json (переполнение тела, некорректный JSON) приходят сюда
+// и отдаются как JSON без HTML-стектрейса.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413) {
+    return sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'Слишком большой запрос. Уменьшите размер текста или файла.');
+  }
+  if (err instanceof SyntaxError && err?.type === 'entity.parse.failed') {
+    return sendError(res, 400, 'INVALID_INPUT', 'Некорректный JSON в запросе.');
+  }
+  console.error('[error]', err);
+  return sendError(res, 500, 'INTERNAL_ERROR', 'Что-то пошло не так. Попробуйте ещё раз.');
 });
 
 /* ----------------------------- Запуск ----------------------------- */

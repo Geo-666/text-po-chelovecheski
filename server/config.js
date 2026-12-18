@@ -45,6 +45,30 @@ export const CONSENT_VERSION = '2026-12-14';
 export const APP_BASE_URL = (process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).trim();
 export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
+// Secure-флаг cookie сессии: включается автоматически, если публичный адрес
+// приложения использует https, или принудительно через COOKIE_SECURE=1.
+export const COOKIE_SECURE = process.env.COOKIE_SECURE === '1'
+  || process.env.COOKIE_SECURE === 'true'
+  || APP_BASE_URL.toLowerCase().startsWith('https://');
+
+// Токен для доступа к GET /api/metrics. Если не задан, метрики закрыты (404).
+export const METRICS_TOKEN = readSecret('METRICS_TOKEN').trim();
+
+/* ---------------- Защита от перебора паролей (rate limit) ----------------
+ * In-memory счётчики в окне 15 минут (переопределяется RATE_LIMIT_WINDOW_MIN).
+ * Сбрасываются при перезапуске процесса.
+ */
+const rateWindowMin = Number(process.env.RATE_LIMIT_WINDOW_MIN);
+export const RATE_LIMIT_WINDOW_MS = (Number.isFinite(rateWindowMin) && rateWindowMin > 0 ? rateWindowMin : 15) * 60 * 1000;
+const rateNum = (name, fallback) => {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+};
+export const RATE_LIMIT_LOGIN_IP = rateNum('RATE_LIMIT_LOGIN_IP', 30);
+export const RATE_LIMIT_LOGIN_EMAIL = rateNum('RATE_LIMIT_LOGIN_EMAIL', 10);
+export const RATE_LIMIT_FORGOT_IP = rateNum('RATE_LIMIT_FORGOT_IP', 10);
+export const RATE_LIMIT_FORGOT_EMAIL = rateNum('RATE_LIMIT_FORGOT_EMAIL', 3);
+
 /* ---------------- Почта для восстановления пароля (SMTP) ----------------
  * Пароль SMTP задаётся только в .env и никогда не попадает в код или логи.
  * Если SMTP_HOST не задан, письмо не уходит в сеть, а ссылка пишется

@@ -93,6 +93,7 @@ server/
   config.js           лимиты, TTL, стили, порт
   db.js               SQLite-схема, события, cleanupExpired, фоновая очистка
   auth.js             регистрация, вход, сессии (scrypt + HttpOnly cookie)
+  rate-limit.js       in-memory rate limiter для входа и восстановления пароля
   http.js             вспомогательные функции HTTP
   file-text.js        извлечение текста из docx (mammoth) и pdf (pdf-parse)
   docx.js             генерация docx из HTML редактора

@@ -33,6 +33,65 @@ function normalizeNumber(value) {
   return value.replace(/[ \u00A0]/g, '');
 }
 
+/* --------------------------- Даты в разных форматах --------------------------- */
+
+const MONTHS_GENITIVE = {
+  января: 1, февраля: 2, марта: 3, апреля: 4, мая: 5, июня: 6,
+  июля: 7, августа: 8, сентября: 9, октября: 10, ноября: 11, декабря: 12,
+};
+
+const NUM_DATE_SOURCE = '\\b(\\d{1,2})[./-](\\d{1,2})[./-](\\d{2,4})\\b';
+const ISO_DATE_SOURCE = '\\b(\\d{4})-(\\d{2})-(\\d{2})\\b';
+const WORD_DATE_SOURCE = `\\b(\\d{1,2})\\s+(${Object.keys(MONTHS_GENITIVE).join('|')})\\s+(\\d{4})\\b`;
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/** Канонический ключ даты YYYY-MM-DD или null, если дата некорректна. */
+function canonicalDate(day, month, year) {
+  const d = Number(day);
+  const m = Number(month);
+  let y = Number(year);
+  if (y < 100) y += 2000;
+  if (!Number.isInteger(d) || !Number.isInteger(m) || !Number.isInteger(y)) return null;
+  if (d < 1 || d > 31 || m < 1 || m > 12 || y < 1900 || y > 2100) return null;
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+}
+
+/**
+ * Извлекает даты из текста в разных форматах: 15.05.2026, 15/05/2026,
+ * 2026-05-15, «15 мая 2026 года». Возвращает Map: YYYY-MM-DD -> исходное написание.
+ */
+export function extractDates(text) {
+  const found = new Map();
+  const str = String(text || '');
+  let m;
+  const numRe = new RegExp(NUM_DATE_SOURCE, 'g');
+  while ((m = numRe.exec(str))) {
+    const key = canonicalDate(m[1], m[2], m[3]);
+    if (key && !found.has(key)) found.set(key, m[0]);
+  }
+  const isoRe = new RegExp(ISO_DATE_SOURCE, 'g');
+  while ((m = isoRe.exec(str))) {
+    const key = canonicalDate(m[3], m[2], m[1]);
+    if (key && !found.has(key)) found.set(key, m[0]);
+  }
+  const wordRe = new RegExp(WORD_DATE_SOURCE, 'gi');
+  while ((m = wordRe.exec(str))) {
+    const month = MONTHS_GENITIVE[m[2].toLowerCase()];
+    const key = canonicalDate(m[1], month, m[3]);
+    if (key && !found.has(key)) found.set(key, m[0]);
+  }
+  return found;
+}
+
+/** Если число — дата вида DD.MM.YYYY, возвращает её канонический ключ. */
+function dateKeyFromNumber(value) {
+  const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(String(value));
+  return m ? canonicalDate(m[1], m[2], m[3]) : null;
+}
+
 export function extractNumbers(text) {
   const found = new Set();
   const re = new RegExp(NUM_RE.source, 'g');
@@ -130,9 +189,18 @@ function containsToken(normalizedResult, token) {
 export function verifyFacts(original, result) {
   const tokens = extractSignificantTokens(original);
   const normalizedResult = normalizeForSearch(result);
+  const resultDates = extractDates(result);
   const discrepancies = [];
   for (const token of tokens) {
-    if (!containsToken(normalizedResult, token)) {
+    let present;
+    if (token.kind === 'number') {
+      // Даты сравниваем в каноническом виде: 15.05.2026 == «15 мая 2026 года».
+      const dateKey = dateKeyFromNumber(token.value);
+      present = dateKey ? resultDates.has(dateKey) : containsToken(normalizedResult, token);
+    } else {
+      present = containsToken(normalizedResult, token);
+    }
+    if (!present) {
       discrepancies.push({ value: token.value, kind: token.kind, reason: 'missing' });
     }
   }

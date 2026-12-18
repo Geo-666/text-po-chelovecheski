@@ -220,6 +220,19 @@ function renderHeader() {
     </div>`;
 }
 
+function renderFooter(path) {
+  const footer = document.getElementById('footer');
+  if (!footer) return;
+  // На экранах восстановления пароля подвал не показываем.
+  if (path === 'forgot' || path === 'reset') {
+    footer.hidden = true;
+    footer.innerHTML = '';
+    return;
+  }
+  footer.hidden = false;
+  footer.innerHTML = `<div class="footer-inner">© ${new Date().getFullYear()} Текст по-человечески. Все права защищены.</div>`;
+}
+
 function serviceScreen({ image, title, text, actions = [] }) {
   const main = document.getElementById('main');
   main.innerHTML = `
@@ -315,7 +328,7 @@ function renderHome() {
           <div class="stack-sm">
             <button type="button" id="process-btn" class="btn btn-primary btn-lg">Изменить текст</button>
             <div id="progress-wrap" class="progress" hidden><div class="progress-bar"></div></div>
-            <p class="hint center">Обработка занимает до 60 секунд. Только русский язык. Текст хранится 10 дней.</p>
+            <p class="hint center">Обработка занимает до 60 секунд. Только русский язык. Текст хранится 10 дней. Ограничения бесплатной версии: 10 000 знаков.</p>
           </div>
         </div>
         <aside class="home-aside" aria-hidden="true">
@@ -1485,6 +1498,7 @@ function renderPrivacy() {
 async function renderRoute() {
   const { path, param, query } = parseHash();
   renderHeader();
+  renderFooter(path);
   const main = document.getElementById('main');
   // Сервис доступен только зарегистрированным пользователям.
   const publicRoutes = new Set(['auth', 'forgot', 'reset', 'privacy']);

@@ -249,6 +249,32 @@ export function cleanupExpired(now = Date.now()) {
   return { jobs: delJobs.changes, documents: delDocs.changes, sessions: delSessions.changes };
 }
 
+/**
+ * Полностью удаляет все аккаунты пользователей и связанные с ними данные:
+ * сессии, документы, историю обработок, tombstone-записи, токены сброса,
+ * аналитику и журнал запросов. Разовая административная операция.
+ */
+export function wipeAllUsers() {
+  const counts = {};
+  const del = (key, sql) => { counts[key] = db.prepare(sql).run().changes; };
+  db.exec('BEGIN');
+  try {
+    del('passwordResets', 'DELETE FROM password_resets');
+    del('sessions', 'DELETE FROM sessions');
+    del('documents', 'DELETE FROM documents');
+    del('processingJobs', 'DELETE FROM processing_jobs');
+    del('expiredJobs', 'DELETE FROM expired_jobs');
+    del('analyticsEvents', 'DELETE FROM analytics_events');
+    del('usageLog', 'DELETE FROM usage_log');
+    del('users', 'DELETE FROM users');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return counts;
+}
+
 export function startCleanupJob(intervalMs = 60 * 60 * 1000) {
   const run = () => {
     try {

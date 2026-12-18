@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
-  PORT, PUBLIC_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
+  PORT, PUBLIC_DIR, DATA_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
   APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN,
   RATE_LIMIT_WINDOW_MS, RATE_LIMIT_LOGIN_IP, RATE_LIMIT_LOGIN_EMAIL,
@@ -12,7 +12,7 @@ import {
 } from './config.js';
 import { createRateLimiter } from './rate-limit.js';
 import {
-  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob,
+  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob, wipeAllUsers,
 } from './db.js';
 import {
   registerUser, authenticate, createSession, setSessionCookie, destroySession,
@@ -385,7 +385,7 @@ app.post('/api/documents/upload', requireAuth, (req, res) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
       if (uploadErr.code === 'LIMIT_FILE_SIZE') {
-        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 100 KB. Выберите файл меньше 100 KB.');
+        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 1 MB. Выберите файл меньше 1 MB.');
       }
       return sendError(res, 400, 'INVALID_INPUT', 'Не удалось загрузить файл. Попробуйте ещё раз.');
     }
@@ -394,7 +394,7 @@ app.post('/api/documents/upload', requireAuth, (req, res) => {
         return sendError(res, 400, 'EMPTY_TEXT', 'Выберите файл docx или pdf');
       }
       if (req.file.size > MAX_FILE_BYTES) {
-        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 100 KB. Выберите файл меньше 100 KB.');
+        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 1 MB. Выберите файл меньше 1 MB.');
       }
       const filename = decodeOriginalName(req.file.originalname || 'document');
       const ext = (filename.match(/\.[^.]+$/) || [''])[0].toLowerCase();
@@ -827,6 +827,21 @@ app.use((err, _req, res, next) => {
 
 if (!fs.existsSync(PUBLIC_DIR)) {
   console.warn('Папка public не найдена');
+}
+
+// Разовая очистка всех пользователей на боевом сервере Amvera (2026-12-18).
+// Повторно не выполняется благодаря файлу-маркеру в постоянном хранилище.
+if (process.env.AMVERA === '1') {
+  const wipeMarker = path.join(DATA_DIR, '.users-wiped-2026-12-18');
+  if (!fs.existsSync(wipeMarker)) {
+    try {
+      const counts = wipeAllUsers();
+      fs.writeFileSync(wipeMarker, new Date().toISOString());
+      console.log('[wipe] все аккаунты удалены:', JSON.stringify(counts));
+    } catch (err) {
+      console.error('[wipe] ошибка очистки:', err.message);
+    }
+  }
 }
 
 const server = app.listen(PORT, () => {

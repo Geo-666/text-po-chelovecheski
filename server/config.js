@@ -34,8 +34,8 @@ export const TTL_DAYS = Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 10;
 export const TTL_MS = Math.round(TTL_DAYS * 24 * 60 * 60 * 1000);
 
 export const PORT = Number(process.env.PORT) || 3000;
-export const MAX_TEXT_CHARS = 5000;
-export const MAX_FILE_BYTES = 100 * 1024;
+export const MAX_TEXT_CHARS = 10000;
+export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_HTML_BYTES = 200 * 1024;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_PROCESSING_MS = 30_000;

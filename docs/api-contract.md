@@ -13,10 +13,10 @@
 | Код | HTTP | Когда |
 |-----|------|-------|
 | `EMPTY_TEXT` | 400 | Пустой текст/документ без текста |
-| `TEXT_TOO_LONG` | 400 | Больше 5 000 знаков (`length`, `limit`) |
+| `TEXT_TOO_LONG` | 400 | Больше 10 000 знаков (`length`, `limit`) |
 | `NOT_RUSSIAN` | 400 | Доля кириллицы < 50% |
 | `UNSUPPORTED_FORMAT` | 400 | Не docx/pdf или файл не читается |
-| `FILE_TOO_LARGE` | 413 | Файл больше 100 KB |
+| `FILE_TOO_LARGE` | 413 | Файл больше 1 MB |
 | `PAYLOAD_TOO_LARGE` | 413 | Тело запроса больше 300 KB (JSON) |
 | `INVALID_STYLE` | 400 | Стиль не из списка |
 | `INVALID_INPUT` | 400 | Некорректные данные запроса |
@@ -71,7 +71,7 @@ Rate limit (окно 15 минут): до 10 запросов с одного IP
 ## Документы
 
 ### `POST /api/documents/upload` (требует входа)
-`multipart/form-data`, поле `file` (docx или pdf, до 100 KB, текст до 5 000 знаков).
+`multipart/form-data`, поле `file` (docx или pdf, до 1 MB, текст до 10 000 знаков).
 Ответ `200`: `{ "text": "...", "filename": "...", "size": n, "chars": n }`.
 Документ сохраняется в `documents` с TTL 10 дней.
 
@@ -160,5 +160,5 @@ Rate limit (окно 15 минут): до 10 запросов с одного IP
 ```
 
 ### `GET /api/health`
-`{ "ok": true, "ttlDays": 10, "maxTextChars": 5000, "maxFileBytes": 102400, "ai": { "enabled": false, "model": null } }`.
+`{ "ok": true, "ttlDays": 10, "maxTextChars": 10000, "maxFileBytes": 1048576, "ai": { "enabled": false, "model": null } }`.
 Поле `ai.enabled` показывает, включена ли нейросеть (ключ задан). Ключ и токены не раскрываются.

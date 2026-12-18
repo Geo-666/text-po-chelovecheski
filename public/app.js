@@ -1,7 +1,7 @@
 /* «Текст по-человечески» — SPA без сборки */
 
-const MAX_TEXT_CHARS = 5000;
-const MAX_FILE_BYTES = 100 * 1024;
+const MAX_TEXT_CHARS = 10000;
+const MAX_FILE_BYTES = 1024 * 1024;
 const STYLES = [
   { id: 'natural', label: 'Естественный', desc: 'Живая речь без канцелярита' },
   { id: 'simple', label: 'Простой', desc: 'Короткие понятные предложения' },
@@ -287,7 +287,7 @@ function renderHome() {
             <label class="field-label" for="source-text">Ваш текст</label>
             <textarea id="source-text" class="textarea" placeholder="Вставьте сюда текст…" aria-describedby="char-counter">${esc(state.homeText)}</textarea>
             <div class="field-meta">
-              <span id="char-counter" class="counter">0 / 5 000</span>
+              <span id="char-counter" class="counter">0 / ${MAX_TEXT_CHARS.toLocaleString('ru-RU')}</span>
               <span class="hint">Только русский язык</span>
             </div>
             <div id="form-error" class="field-error" role="alert" ${state.homeError ? '' : 'hidden'}>
@@ -299,7 +299,7 @@ function renderHome() {
             <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Загрузить документ docx или pdf">
               ${icon('upload')}
               <span class="dropzone-title">Перетащите docx или pdf сюда или нажмите, чтобы выбрать</span>
-              <span class="hint">docx или pdf · до 100 KB</span>
+              <span class="hint">docx или pdf · до 1 MB</span>
             </div>
             <input type="file" id="file-input" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             <div id="file-info"></div>
@@ -349,12 +349,12 @@ function renderHome() {
     const text = textarea.value;
     state.homeText = text;
     const len = charCount(text);
-    counter.textContent = `${len.toLocaleString('ru-RU')} / 5 000`;
-    counter.classList.toggle('warn', len >= 4500 && len <= MAX_TEXT_CHARS);
+    counter.textContent = `${len.toLocaleString('ru-RU')} / ${MAX_TEXT_CHARS.toLocaleString('ru-RU')}`;
+    counter.classList.toggle('warn', len >= MAX_TEXT_CHARS * 0.9 && len <= MAX_TEXT_CHARS);
     counter.classList.toggle('over', len > MAX_TEXT_CHARS);
     const tooLong = len > MAX_TEXT_CHARS;
     if (tooLong) {
-      showFormError(`Текст содержит ${len.toLocaleString('ru-RU')} знаков. Сократите его до 5 000 знаков.`);
+      showFormError(`Текст содержит ${len.toLocaleString('ru-RU')} знаков. Сократите его до ${MAX_TEXT_CHARS.toLocaleString('ru-RU')} знаков.`);
     } else if (state.homeError && state.homeError.startsWith('Текст содержит')) {
       showFormError(null);
     }
@@ -433,7 +433,7 @@ function renderHome() {
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      showFormError('Файл больше 100 KB. Выберите файл меньше 100 KB.');
+      showFormError('Файл больше 1 MB. Выберите файл меньше 1 MB.');
       return;
     }
     showFormError(null);

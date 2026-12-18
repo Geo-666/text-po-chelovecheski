@@ -106,8 +106,8 @@ test('health отвечает и сообщает лимиты', async () => {
   const res = await request('/api/health');
   assert.equal(res.status, 200);
   assert.equal(res.data.ok, true);
-  assert.equal(res.data.maxTextChars, 5000);
-  assert.equal(res.data.maxFileBytes, 102400);
+  assert.equal(res.data.maxTextChars, 10000);
+  assert.equal(res.data.maxFileBytes, 1048576);
   assert.equal(res.data.ttlDays, 10);
   assert.equal(res.data.ai.enabled, false);
 });
@@ -195,18 +195,18 @@ test('неизвестный движок отклоняется', async () => {
   assert.equal(res.data.error.code, 'INVALID_ENGINE');
 });
 
-test('пустой текст и превышение лимита 5 000 знаков отклоняются', async () => {
+test('пустой текст и превышение лимита 10 000 знаков отклоняются', async () => {
   const empty = await request('/api/process', { method: 'POST', json: { text: '   ', style: 'natural' } });
   assert.equal(empty.status, 400);
   assert.equal(empty.data.error.code, 'EMPTY_TEXT');
 
-  const tooLong = await request('/api/process', { method: 'POST', json: { text: makeText(5001), style: 'natural' } });
+  const tooLong = await request('/api/process', { method: 'POST', json: { text: makeText(10001), style: 'natural' } });
   assert.equal(tooLong.status, 400);
   assert.equal(tooLong.data.error.code, 'TEXT_TOO_LONG');
-  assert.equal(tooLong.data.error.length, 5001);
-  assert.equal(tooLong.data.error.limit, 5000);
+  assert.equal(tooLong.data.error.length, 10001);
+  assert.equal(tooLong.data.error.limit, 10000);
 
-  const exact = await request('/api/process', { method: 'POST', json: { text: makeText(5000), style: 'natural' } });
+  const exact = await request('/api/process', { method: 'POST', json: { text: makeText(10000), style: 'natural' } });
   assert.equal(exact.status, 200, JSON.stringify(exact.data));
   assert.equal(exact.data.saved, true);
   assert.ok(exact.data.job.id);
@@ -365,20 +365,20 @@ test('неподдерживаемый формат отклоняется', asy
   assert.equal(res.data.error.code, 'UNSUPPORTED_FORMAT');
 });
 
-test('граница размера файла: 100 KB проходит проверку размера, 101 KB — нет', async () => {
-  const fake100 = Buffer.alloc(100 * 1024, 0x41);
-  const form100 = new FormData();
-  form100.append('file', new Blob([fake100], { type: 'application/pdf' }), 'fake.pdf');
-  const res100 = await request('/api/documents/upload', { method: 'POST', formData: form100 });
-  assert.equal(res100.status, 400);
-  assert.equal(res100.data.error.code, 'UNSUPPORTED_FORMAT', 'файл ровно 100 KB не должен отбрасываться по размеру');
+test('граница размера файла: 1 MB проходит проверку размера, 1 MB + 1 байт — нет', async () => {
+  const fakeMax = Buffer.alloc(1024 * 1024, 0x41);
+  const formMax = new FormData();
+  formMax.append('file', new Blob([fakeMax], { type: 'application/pdf' }), 'fake.pdf');
+  const resMax = await request('/api/documents/upload', { method: 'POST', formData: formMax });
+  assert.equal(resMax.status, 400);
+  assert.equal(resMax.data.error.code, 'UNSUPPORTED_FORMAT', 'файл ровно 1 MB не должен отбрасываться по размеру');
 
-  const fake101 = Buffer.alloc(100 * 1024 + 1, 0x41);
-  const form101 = new FormData();
-  form101.append('file', new Blob([fake101], { type: 'application/pdf' }), 'fake.pdf');
-  const res101 = await request('/api/documents/upload', { method: 'POST', formData: form101 });
-  assert.equal(res101.status, 413);
-  assert.equal(res101.data.error.code, 'FILE_TOO_LARGE');
+  const fakeOver = Buffer.alloc(1024 * 1024 + 1, 0x41);
+  const formOver = new FormData();
+  formOver.append('file', new Blob([fakeOver], { type: 'application/pdf' }), 'fake.pdf');
+  const resOver = await request('/api/documents/upload', { method: 'POST', formData: formOver });
+  assert.equal(resOver.status, 413);
+  assert.equal(resOver.data.error.code, 'FILE_TOO_LARGE');
 });
 
 test('доступ к истории без авторизации закрыт', async () => {

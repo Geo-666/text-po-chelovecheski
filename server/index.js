@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
-  PORT, PUBLIC_DIR, DATA_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
+  PORT, PUBLIC_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
   APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN,
   RATE_LIMIT_WINDOW_MS, RATE_LIMIT_LOGIN_IP, RATE_LIMIT_LOGIN_EMAIL,
@@ -12,7 +12,7 @@ import {
 } from './config.js';
 import { createRateLimiter } from './rate-limit.js';
 import {
-  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob, wipeAllUsers,
+  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob,
 } from './db.js';
 import {
   registerUser, authenticate, createSession, setSessionCookie, destroySession,
@@ -827,21 +827,6 @@ app.use((err, _req, res, next) => {
 
 if (!fs.existsSync(PUBLIC_DIR)) {
   console.warn('Папка public не найдена');
-}
-
-// Разовая очистка всех пользователей на боевом сервере Amvera (2026-12-18).
-// Повторно не выполняется благодаря файлу-маркеру в постоянном хранилище.
-if (process.env.AMVERA === '1') {
-  const wipeMarker = path.join(DATA_DIR, '.users-wiped-2026-12-18');
-  if (!fs.existsSync(wipeMarker)) {
-    try {
-      const counts = wipeAllUsers();
-      fs.writeFileSync(wipeMarker, new Date().toISOString());
-      console.log('[wipe] все аккаунты удалены:', JSON.stringify(counts));
-    } catch (err) {
-      console.error('[wipe] ошибка очистки:', err.message);
-    }
-  }
 }
 
 const server = app.listen(PORT, () => {

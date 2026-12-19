@@ -161,6 +161,31 @@ export function recordUsage({
   }
 }
 
+/** Сводка по регистрациям: всего пользователей и сколько добавилось за период. */
+export function getRegistrationStats(sinceDays = 7) {
+  const days = Math.min(Math.max(Number(sinceDays) || 7, 1), 90);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const total = Number(db.prepare('SELECT COUNT(*) AS c FROM users').get()?.c || 0);
+  const recent = Number(db.prepare(
+    "SELECT COUNT(*) AS c FROM analytics_events WHERE event = 'register' AND created_at >= ?",
+  ).get(since)?.c || 0);
+  return { total, recent, sinceDays: days };
+}
+
+/** Последние регистрации (новые сверху): время, email, сколько запросов сделал пользователь. */
+export function getRecentRegistrations(limit = 10) {
+  const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
+  return db.prepare(`
+    SELECT e.created_at, u.email,
+           (SELECT COUNT(*) FROM processing_jobs j WHERE j.user_id = e.user_id) AS jobs
+    FROM analytics_events e
+    LEFT JOIN users u ON u.id = e.user_id
+    WHERE e.event = 'register'
+    ORDER BY e.created_at DESC, e.id DESC
+    LIMIT ?
+  `).all(safeLimit);
+}
+
 /** Последние запросы (новые сверху) для отчёта VK-бота. */
 export function getRecentUsage(limit = 10) {
   const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);

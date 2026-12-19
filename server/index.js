@@ -13,7 +13,8 @@ import {
 } from './config.js';
 import { createRateLimiter } from './rate-limit.js';
 import {
-  db, nowIso, expiryIso, trackEvent, recordUsage, cleanupExpired, startCleanupJob, wipeAllUsers,
+  db, nowIso, expiryIso, trackEvent, recordUsage,
+  cleanupExpired, startCleanupJob, wipeAllUsers,
 } from './db.js';
 import {
   registerUser, authenticate, createSession, setSessionCookie, destroySession,
@@ -24,7 +25,7 @@ import { sendResetEmail, isMailConfigured } from './mail.js';
 import { sendError } from './http.js';
 import { rewrite } from './rewriting/engine.js';
 import { rewriteWithAi, isGigaChatConfigured } from './ai/rewriter.js';
-import { startVkBot, stopVkBot, isVkBotConfigured, notifyUsage } from './vk/bot.js';
+import { startVkBot, stopVkBot, isVkBotConfigured, notifyUsage, notifyRegistration } from './vk/bot.js';
 import { verifyFacts } from './factcheck/factcheck.js';
 import { buildDocxFromHtml } from './docx.js';
 import { extractTextFromFile, detectFileKind } from './file-text.js';
@@ -264,6 +265,8 @@ app.post('/api/auth/register', (req, res) => {
     const user = registerUser({ email, password, consent });
     const token = createSession(user.id);
     setSessionCookie(res, token, req);
+    // Автоуведомление в VK о новом пользователе (в фоне, ответ не задерживает).
+    notifyRegistration({ email: user.email, created_at: nowIso() }).catch(() => {});
     res.status(201).json({ user });
   } catch (err) {
     handleError(err, res);

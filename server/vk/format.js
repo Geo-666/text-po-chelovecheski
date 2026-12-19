@@ -103,6 +103,50 @@ export function formatNewRequestMessage(row, timeZone = DEFAULT_TIMEZONE) {
   ].join('\n');
 }
 
+/** Строка одной регистрации: время — email — сколько запросов сделал. */
+export function formatRegistrationLine(row, index = null, timeZone = DEFAULT_TIMEZONE) {
+  const when = formatDateTime(row.created_at, timeZone);
+  const email = row.email ? String(row.email) : '—';
+  const jobs = Number(row.jobs) || 0;
+  const times = jobs === 0 ? 'запросов пока нет' : `${formatNumber(jobs)} ${pluralRequests(jobs)}`;
+  const prefix = index === null ? '' : `${index}. `;
+  return `${prefix}${when} — ${email} — ${times}`;
+}
+
+export function pluralRequests(n) {
+  const abs = Math.abs(Number(n) || 0) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return 'запросов';
+  if (last === 1) return 'запрос';
+  if (last >= 2 && last <= 4) return 'запроса';
+  return 'запросов';
+}
+
+/** Ответ на команду «регистрации»: сколько пользователей и новые за период. */
+export function formatRegistrationsMessage(stats, recent, timeZone = DEFAULT_TIMEZONE) {
+  const header = [
+    'Пользователи приложения «Текст по-человечески»',
+    '',
+    `Всего зарегистрировано: ${formatNumber(stats?.total)}`,
+    `Новых за ${stats?.sinceDays ?? 7} дней: ${formatNumber(stats?.recent)}`,
+  ].join('\n');
+  if (!recent || !recent.length) {
+    return `${header}\n\nРегистраций пока нет.`;
+  }
+  return `${header}\n\nПоследние регистрации:\n${recent
+    .map((row, i) => formatRegistrationLine(row, i + 1, timeZone))
+    .join('\n')}`;
+}
+
+/** Автоуведомление о новой регистрации. */
+export function formatNewRegistrationMessage(row, timeZone = DEFAULT_TIMEZONE) {
+  return [
+    'Новый пользователь в приложении «Текст по-человечески»',
+    '',
+    `${formatDateTime(row.created_at, timeZone)} — ${row.email ? String(row.email) : '—'}`,
+  ].join('\n');
+}
+
 export function formatHelpMessage() {
   return [
     'Бот сообщества «Текст по-человечески».',
@@ -111,6 +155,8 @@ export function formatHelpMessage() {
     'Команды:',
     '• статистика — всего запросов и токенов + последние запросы',
     '• последние — последние 10 запросов: кто, когда, сколько токенов',
+    '• регистрации — сколько пользователей зарегистрировалось и новые',
+    '• подписчики — кто получает уведомления о новых пользователях',
     '• подписаться — присылать уведомление о каждом новом запросе с сайта',
     '• отписаться — выключить уведомления',
     '• уведомления — статус уведомлений в этом диалоге',

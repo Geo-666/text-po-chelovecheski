@@ -23,6 +23,8 @@ import {
 import {
   getRecentUsage,
   getUsageStats,
+  getRecentRegistrations,
+  getRegistrationStats,
   getVkSubscribers,
   addVkSubscriber,
   removeVkSubscriber,
@@ -32,6 +34,8 @@ import {
   formatHelpMessage,
   formatLastMessage,
   formatNewRequestMessage,
+  formatNewRegistrationMessage,
+  formatRegistrationsMessage,
   formatStatsMessage,
 } from './format.js';
 
@@ -128,6 +132,7 @@ export function buildReply(rawText, peerId = null) {
     .toLowerCase()
     .replace(/^\/+/, '')
     .replace(/@[a-z0-9_.-]+/g, '')
+    .replace(/[!?.,;:]+$/g, '')
     .trim();
 
   if (!text || /^(help|помощь|start|начать|привет|меню|команды)\b/.test(text)) {
@@ -153,21 +158,48 @@ export function buildReply(rawText, peerId = null) {
     return 'Уведомления о новых запросах выключены. Включить: «подписаться».';
   }
 
-  if (
-    /^(last|последние|запросы|кто)\b/.test(text)
-    || text.includes('последн')
-  ) {
-    return formatLastMessage(getRecentUsage(10), VK_TIMEZONE);
+  if (/^(подписчики|подписки|кто получает|получатели)/.test(text)) {
+    const list = getVkSubscribers();
+    if (!list.length) {
+      return 'Пока никто не подписан на уведомления о новых пользователях. Напишите «подписаться» в этом диалоге.';
+    }
+    return `Подписаны на уведомления о новых пользователях: ${list.length}.\nЧтобы перестать получать — напишите «отписаться».`;
   }
 
+  // Команды с периодом: «регистрации за 30», «статистика за 30 дней».
+  const withPeriod = /^(регистрации|реги|users|registrations|статистика|стата|отчет|отчёт)\s+(за|за период)\s*(\d{1,3})/.exec(text);
+  if (withPeriod) {
+    const days = Number(withPeriod[3]);
+    if (days > 0 && days <= 90) {
+      if (/^(регистрации|реги|users|registrations)/.test(withPeriod[1])) {
+        return formatRegistrationsMessage(getRegistrationStats(days), getRecentRegistrations(10), VK_TIMEZONE);
+      }
+      return formatStatsMessage(getUsageStats(), getRecentUsage(10), VK_TIMEZONE);
+    }
+  }
+
+  if (/^(регистрации|регистрация|зарегистрированные|пользователи|users|registrations|реги)/.test(text)) {
+    return formatRegistrationsMessage(getRegistrationStats(7), getRecentRegistrations(10), VK_TIMEZONE);
+  }
+
+  // Отчёт по запросам с сайта: «статистика», «отчёт», «сколько запросов».
   if (
-    /^(stats|stat|статистика|стата|токены|отчет|отчёт|сколько)\b/.test(text)
+    /^(отчет|отчёт)\b/.test(text)
+    || /^(сколько|во сколько)\b/.test(text)
+    || /^(статистика|статистичка|стата|запросы|запросы с сайта|токены)\b/.test(text)
     || text.includes('стат')
     || text.includes('токен')
     || text.includes('отчет')
     || text.includes('отчёт')
   ) {
     return formatStatsMessage(getUsageStats(), getRecentUsage(10), VK_TIMEZONE);
+  }
+
+  if (
+    /^(last|последние|запросы)\b/.test(text)
+    || text.includes('последн')
+  ) {
+    return formatLastMessage(getRecentUsage(10), VK_TIMEZONE);
   }
 
   return formatHelpMessage();
@@ -201,6 +233,27 @@ export async function notifyUsage(row) {
     } catch (err) {
       // В лог — только код ошибки, без токена и текста запроса.
       console.error('[vk] ошибка уведомления:', err.code || err.message);
+    }
+  }
+  return sent > 0;
+}
+
+/**
+ * Автоуведомление о новой регистрации: всем подписчикам на уведомления
+ * (команда «подписаться») и адресам из VK_NOTIFY_PEER_IDS.
+ */
+export async function notifyRegistration(row) {
+  if (!isVkBotConfigured() || !row) return false;
+  const recipients = new Set([...VK_NOTIFY_PEER_IDS, ...getVkSubscribers()]);
+  if (!recipients.size) return false;
+  const text = formatNewRegistrationMessage(row, VK_TIMEZONE);
+  let sent = 0;
+  for (const peerId of recipients) {
+    try {
+      await sendMessage(peerId, text);
+      sent += 1;
+    } catch (err) {
+      console.error('[vk] ошибка уведомления о регистрации:', err.code || err.message);
     }
   }
   return sent > 0;

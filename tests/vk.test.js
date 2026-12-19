@@ -9,12 +9,14 @@ process.env.DATA_DIR = TMP;
 process.env.DB_PATH = path.join(TMP, 'test.db');
 
 const {
-  recordUsage, getRecentUsage, getUsageStats,
+  db, recordUsage, getRecentUsage, getUsageStats, trackEvent,
+  getRecentRegistrations, getRegistrationStats,
   addVkSubscriber, removeVkSubscriber, isVkSubscriber, getVkSubscribers,
 } = await import('../server/db.js');
 const {
-  pluralTokens, formatUsageLine, formatStatsMessage, formatLastMessage,
-  formatHelpMessage, formatNewRequestMessage,
+  pluralTokens, pluralRequests, formatUsageLine, formatStatsMessage, formatLastMessage,
+  formatHelpMessage, formatNewRequestMessage, formatRegistrationsMessage,
+  formatNewRegistrationMessage, formatRegistrationLine,
 } = await import('../server/vk/format.js');
 const { buildReply, notifyUsage } = await import('../server/vk/bot.js');
 
@@ -150,6 +152,71 @@ test('подписка на автоуведомления: включить, с
 
   assert.equal(addVkSubscriber(-1), false);
   assert.equal(removeVkSubscriber('abc'), false);
+});
+
+test('регистрации: сводка и последние пользователи', () => {
+  const insertUser = db.prepare(`
+    INSERT INTO users (id, email, password_hash, salt, consent_at, consent_version, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  insertUser.run(91, 'new1@example.com', 'x', 'y', new Date().toISOString(), '2026-12-14', new Date().toISOString());
+  insertUser.run(92, 'new2@example.com', 'x', 'y', new Date().toISOString(), '2026-12-14', new Date().toISOString());
+  trackEvent(91, 'register', {});
+  trackEvent(92, 'register', {});
+
+  const stats = getRegistrationStats(7);
+  assert.ok(stats.total >= 2, `ожидалось минимум 2 пользователя, получено ${stats.total}`);
+  assert.ok(stats.recent >= 2);
+
+  const recent = getRecentRegistrations(10);
+  assert.equal(recent[0].email, 'new2@example.com');
+  assert.ok(recent.some((row) => row.email === 'new1@example.com'));
+
+  const message = formatRegistrationsMessage(stats, recent, 'Europe/Moscow');
+  assert.match(message, /Всего зарегистрировано:/);
+  assert.match(message, /Новых за 7 дней:/);
+  assert.match(message, /new2@example\.com/);
+});
+
+test('строка регистрации и уведомление о новом пользователе', () => {
+  const line = formatRegistrationLine({
+    created_at: '2026-12-19T08:40:00.000Z',
+    email: 'new1@example.com',
+    jobs: 0,
+  }, 1, 'Europe/Moscow');
+  assert.match(line, /^1\. 19\.12\.2026, 11:40 — new1@example\.com — запросов пока нет$/);
+  assert.equal(pluralRequests(1), 'запрос');
+  assert.equal(pluralRequests(3), 'запроса');
+  assert.equal(pluralRequests(11), 'запросов');
+
+  const msg = formatNewRegistrationMessage({
+    email: 'new1@example.com',
+    created_at: '2026-12-19T08:40:00.000Z',
+  }, 'Europe/Moscow');
+  assert.match(msg, /^Новый пользователь в приложении «Текст по-человечески»\n\n/);
+  assert.match(msg, /19\.12\.2026, 11:40 — new1@example\.com$/);
+});
+
+test('бот отвечает на команды «регистрации», «подписчики» и «отчёт»', () => {
+  const reg = buildReply('регистрации');
+  assert.match(reg, /Всего зарегистрировано:/);
+  assert.match(reg, /new1@example\.com/);
+
+  assert.match(buildReply('пользователи'), /Всего зарегистрировано:/);
+  // С периодом: регистрации — новые за N дней, статистика — запросы.
+  assert.match(buildReply('регистрации за 30'), /Новых за 30 дней:/);
+  assert.match(buildReply('статистика за 30'), /Всего запросов:/);
+  assert.match(buildReply('регистрации'), /Новых за 7 дней:/);
+
+  const report = buildReply('Отчёт!');
+  assert.match(report, /Всего запросов:/);
+
+  const subs = buildReply('подписчики');
+  assert.match(subs, /Подписаны на уведомления|никто не подписан/i);
+
+  // Период за пределами 1–90 дней отбрасывается и остаётся команда регистрации.
+  assert.match(buildReply('регистрации за 300'), /Новых за 7 дней:/);
+  assert.match(buildReply('регистрации за день'), /Новых за 7 дней:/);
 });
 
 test('текст автоуведомления о новом запросе', () => {

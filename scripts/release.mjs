@@ -10,7 +10,9 @@
  *
  * Перед запуском рабочее дерево должно быть чистым: все изменения уже
  * закоммичены. Флаг --dry-run показывает шаги без изменения файлов,
- * коммита и отправки.
+ * коммита и отправки. Флаг --no-push поднимает версию и создаёт коммит,
+ * но не отправляет его (используется в GitHub Actions: отправку делает
+ * workflow, в том числе в Amvera со своими секретами).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -20,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPE = process.argv[2];
 const DRY = process.argv.includes('--dry-run');
+const NO_PUSH = process.argv.includes('--no-push');
 const TYPES = new Set(['patch', 'minor', 'major']);
 
 if (!TYPES.has(TYPE)) {
@@ -92,12 +95,14 @@ if (!branch || branch === 'HEAD') {
   console.error('Не удалось определить текущую ветку (возможно, detached HEAD).');
   process.exit(1);
 }
-for (const remote of ['origin', 'amvera']) {
-  try {
-    gitRead(['remote', 'get-url', remote]);
-  } catch {
-    console.error(`Не найден remote «${remote}». Проверьте: git remote -v`);
-    process.exit(1);
+if (!NO_PUSH) {
+  for (const remote of ['origin', 'amvera']) {
+    try {
+      gitRead(['remote', 'get-url', remote]);
+    } catch {
+      console.error(`Не найден remote «${remote}». Проверьте: git remote -v`);
+      process.exit(1);
+    }
   }
 }
 
@@ -138,6 +143,10 @@ gitRun(['add', ...filesToAdd]);
 gitRun(['commit', '-m', `release: v${next}`]);
 
 // 3. Отправка на оба remote: GitHub (origin) и Amvera (ветка -> master).
+if (NO_PUSH) {
+  console.log(`Готово: версия ${next} закоммичена локально (--no-push), отправку выполняет вызывающий процесс.`);
+  process.exit(0);
+}
 const pushes = [
   ['origin', branch],
   ['amvera', `${branch}:master`],

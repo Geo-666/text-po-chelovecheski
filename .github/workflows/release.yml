@@ -1,0 +1,111 @@
+# Автоматический выпуск версии при push в main.
+#
+# Что делает:
+#   1. определяет разряд версии по сообщению коммита:
+#      feat: ... → minor, BREAKING CHANGE / feat!: / [major] → major,
+#      иначе → patch; [minor] → minor;
+#   2. поднимает версию в package.json и package-lock.json, коммитит
+#      «release: vX.Y.Z» и отправляет коммит в origin/main;
+#   3. отправляет тот же коммит в Amvera (main → master).
+#
+# Зацикливания нет: коммит «release: v...» и коммиты github-actions[bot]
+# пропускаются, а push через GITHUB_TOKEN не запускает новые workflow.
+#
+# Для отправки в Amvera нужны секреты репозитория (Settings → Secrets and
+# variables → Actions): AMVERA_USER и AMVERA_PASSWORD — логин и пароль
+# аккаунта Amvera (не GitHub). Без них релиз создаётся только в GitHub.
+#
+# Ручной запуск: Actions → Release → Run workflow. Опция none — только
+# отправить текущий main в Amvera без изменения версии.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Разряд версии (none — только отправить текущий main в Amvera)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+          - none
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      !(startsWith(github.event.head_commit.message || '', 'release: v') ||
+        contains(github.event.head_commit.message || '', '[skip release]') ||
+        github.actor == 'github-actions[bot]')
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Настроить git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Определить разряд версии
+        id: bump
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_BUMP: ${{ github.event.inputs.bump }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          TYPE="patch"
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_BUMP" ]; then
+            TYPE="$INPUT_BUMP"
+          else
+            if printf '%s' "$MESSAGE" | grep -qE '(BREAKING CHANGE|^[A-Za-z]+(\(.+\))?!:|\[major\])'; then
+              TYPE="major"
+            elif printf '%s' "$MESSAGE" | grep -qE '(^[Ff]eat(ure)?(\(.+\))?:|\[minor\])'; then
+              TYPE="minor"
+            fi
+          fi
+          echo "type=$TYPE" >> "$GITHUB_OUTPUT"
+          echo "Разряд версии: $TYPE"
+
+      - name: Поднять версию и закоммитить
+        if: steps.bump.outputs.type != 'none'
+        run: node scripts/release.mjs "${{ steps.bump.outputs.type }}" --no-push
+
+      - name: Отправить в GitHub
+        if: steps.bump.outputs.type != 'none'
+        run: |
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Отправить в Amvera
+        env:
+          AMVERA_USER: ${{ secrets.AMVERA_USER }}
+          AMVERA_PASSWORD: ${{ secrets.AMVERA_PASSWORD }}
+        run: |
+          if [ -z "$AMVERA_USER" ] || [ -z "$AMVERA_PASSWORD" ]; then
+            echo "::warning::Секреты AMVERA_USER/AMVERA_PASSWORD не заданы — отправка в Amvera пропущена."
+            exit 0
+          fi
+          AUTH=$(printf '%s:%s' "$AMVERA_USER" "$AMVERA_PASSWORD" | base64 -w0)
+          git -c http.extraheader="Authorization: Basic ${AUTH}" push \
+            https://git.msk1.amvera.ru/geo-666/text-po-chelovechesk HEAD:master

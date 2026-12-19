@@ -193,4 +193,40 @@ docs/
 
 Проверить шаги без изменений: `npm run release:patch -- --dry-run`.
 
+### Автоматический релиз при push в `main`
+
+Workflow `.github/workflows/release.yml` (GitHub Actions) сам выпускает версию
+при каждом push в `main`:
+
+1. Разряд определяется по сообщению коммита:
+   - `feat: ...` или `[minor]` → **minor** (1.0.0 → 1.1.0);
+   - `BREAKING CHANGE`, `feat!:`, `refactor!:` или `[major]` → **major**;
+   - любой другой коммит → **patch** (1.0.0 → 1.0.1).
+2. Версия поднимается в `package.json` и `package-lock.json`, создаётся
+   коммит `release: vX.Y.Z`.
+3. Коммит отправляется в `origin/main` и в Amvera (`main → master`).
+
+Служебные коммиты не запускают релиз: сообщение начинается с `release: v`,
+содержит `[skip release]` или автор — `github-actions[bot]`.
+
+**Настройка Amvera (один раз).** В GitHub откройте репозиторий →
+Settings → Secrets and variables → Actions → New repository secret и добавьте:
+
+| Секрет | Значение |
+|---|---|
+| `AMVERA_USER` | логин аккаунта Amvera (не GitHub) |
+| `AMVERA_PASSWORD` | пароль аккаунта Amvera |
+
+Без этих секретов релиз создаётся только в GitHub, а шаг отправки в Amvera
+пропускается с предупреждением в логе workflow. Секреты не храните в файлах
+репозитория и не присылайте в чат.
+
+**Ручной запуск.** Actions → Release → Run workflow: можно выбрать разряд
+(`patch` / `minor` / `major`) или `none` — только отправить текущий `main`
+в Amvera без изменения версии (например, после добавления секретов).
+
+**Важно про локальную копию.** После push в `main` бот добавит коммит
+`release: vX.Y.Z`, поэтому локальная ветка окажется на один коммит позади —
+перед следующей работой выполните `git pull`.
+
 Подробности — в `docs/` и в дизайн-документе `design.md`. Материалы задания лежат в `Documents/`.

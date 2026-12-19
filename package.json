@@ -9,7 +9,10 @@
     "dev": "node --watch server/index.js",
     "test": "node --test tests/",
     "cleanup": "node server/cleanup-cli.js",
-    "wipe": "node server/wipe-cli.js"
+    "wipe": "node server/wipe-cli.js",
+    "release:patch": "node scripts/release.mjs patch",
+    "release:minor": "node scripts/release.mjs minor",
+    "release:major": "node scripts/release.mjs major"
   },
   "engines": {
     "node": ">=22"

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -9,6 +10,19 @@ try {
   // .env не обязателен
 }
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+
+/* Версия приложения. Единственный источник — поле "version" в package.json
+ * (семантическое версионирование: МАЖОР.МИНОР.ПАТЧ). Отдаётся в /api/health
+ * и показывается в подвале сайта.
+ */
+let APP_VERSION = '0.0.0';
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  if (pkg && typeof pkg.version === 'string' && pkg.version.trim()) APP_VERSION = pkg.version.trim();
+} catch {
+  // package.json недоступен — используем заглушку
+}
+export { APP_VERSION };
 // На Amvera постоянное хранилище монтируется в /data, а переменная AMVERA=1
 // выставляется платформой. Локально и на других хостингах — ./data.
 const DEFAULT_DATA_DIR = process.env.AMVERA === '1' ? '/data' : path.join(ROOT_DIR, 'data');

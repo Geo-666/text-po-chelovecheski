@@ -38,6 +38,7 @@ const ICONS = {
 const state = {
   user: null,
   stats: null,
+  version: '',
   selectedStyle: 'natural',
   homeText: '',
   homeFile: null,
@@ -230,7 +231,8 @@ function renderFooter(path) {
     return;
   }
   footer.hidden = false;
-  footer.innerHTML = `<div class="footer-inner">© ${new Date().getFullYear()} Текст по-человечески. Все права защищены.</div>`;
+  const version = state.version ? ` · v${esc(state.version)}` : '';
+  footer.innerHTML = `<div class="footer-inner">© ${new Date().getFullYear()} Текст по-человечески. Все права защищены.${version}</div>`;
 }
 
 function serviceScreen({ image, title, text, actions = [] }) {
@@ -1562,6 +1564,12 @@ async function init() {
     state.stats = data.stats;
   } catch {
     // пользователь не авторизован или сервер недоступен
+  }
+  try {
+    const health = await api('/api/health');
+    state.version = health.version || '';
+  } catch {
+    // версия необязательна: подвал покажется без неё
   }
   window.addEventListener('hashchange', renderRoute);
   if (!location.hash) location.hash = '#/home';

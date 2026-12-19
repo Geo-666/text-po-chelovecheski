@@ -160,5 +160,6 @@ Rate limit (окно 15 минут): до 10 запросов с одного IP
 ```
 
 ### `GET /api/health`
-`{ "ok": true, "ttlDays": 10, "maxTextChars": 10000, "maxFileBytes": 1048576, "ai": { "enabled": false, "model": null } }`.
+`{ "ok": true, "version": "1.0.0", "ttlDays": 10, "maxTextChars": 10000, "maxFileBytes": 1048576, "ai": { "enabled": false, "model": null } }`.
+Поле `version` берётся из `package.json` (семантическое версионирование, см. README) и показывается в подвале сайта.
 Поле `ai.enabled` показывает, включена ли нейросеть (ключ задан). Ключ и токены не раскрываются.

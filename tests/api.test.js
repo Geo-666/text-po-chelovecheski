@@ -110,6 +110,8 @@ test('health отвечает и сообщает лимиты', async () => {
   assert.equal(res.data.maxFileBytes, 1048576);
   assert.equal(res.data.ttlDays, 10);
   assert.equal(res.data.ai.enabled, false);
+  // Версия отдаётся из package.json и должна быть в формате semver.
+  assert.match(res.data.version, /^\d+\.\d+\.\d+$/);
 });
 
 test('без регистрации сервис недоступен', async () => {

@@ -326,7 +326,7 @@ function renderHome() {
             <textarea id="source-text" class="textarea" placeholder="Вставьте сюда текст…" aria-describedby="char-counter">${esc(state.homeText)}</textarea>
             <div class="field-meta">
               <span id="char-counter" class="counter">0 / ${MAX_TEXT_CHARS.toLocaleString('ru-RU')}</span>
-              <span class="hint">Только русский язык</span>
+              <span class="hint">Языки: русский, английский, французский, испанский, португальский</span>
             </div>
             <div id="form-error" class="field-error" role="alert" ${state.homeError ? '' : 'hidden'}>
               ${icon('alert')}<span>${esc(state.homeError || '')}</span>
@@ -353,7 +353,7 @@ function renderHome() {
           <div class="stack-sm">
             <button type="button" id="process-btn" class="btn btn-primary btn-lg">Изменить текст</button>
             <div id="progress-wrap" class="progress" hidden><div class="progress-bar"></div></div>
-            <p class="hint center">Обработка занимает до 60 секунд. Только русский язык. Текст хранится 10 дней. Ограничения бесплатной версии: 10 000 знаков.</p>
+            <p class="hint center">Обработка занимает до 60 секунд. Языки: русский, английский, французский, испанский, португальский. Текст хранится 10 дней. Ограничения бесплатной версии: 10 000 знаков.</p>
           </div>
         </div>
         <aside class="home-aside" aria-hidden="true">

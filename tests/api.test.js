@@ -214,13 +214,29 @@ test('пустой текст и превышение лимита 10 000 зна
   assert.ok(exact.data.job.id);
 });
 
-test('текст не на русском языке отклоняется', async () => {
+test('текст на неподдерживаемом языке отклоняется', async () => {
   const res = await request('/api/process', {
     method: 'POST',
-    json: { text: 'Hello world. This is an English text about students and their works.', style: 'natural' },
+    json: { text: '这是一个用于测试的文本，包含一些汉字和数字 2024。', style: 'natural' },
   });
   assert.equal(res.status, 400);
   assert.equal(res.data.error.code, 'NOT_RUSSIAN');
+});
+
+test('тексты на английском, французском, испанском и португальском обрабатываются', async () => {
+  const samples = [
+    'In 2024 Ivan Petrov received 95 points, however these figures are important.',
+    'En 2024, Ivan Petrov a reçu 95 points, cependant ces chiffres sont importants.',
+    'En 2024, Ivan Petrov recibió 95 puntos, sin embargo estas cifras son importantes.',
+    'Em 2024, Ivan Petrov recebeu 95 pontos, no entanto estes números são importantes.',
+  ];
+  for (const text of samples) {
+    const res = await request('/api/process', { method: 'POST', json: { text, style: 'natural' } });
+    assert.equal(res.status, 200, `${text}: ${JSON.stringify(res.data)}`);
+    assert.ok(res.data.job.resultText.includes('2024'));
+    assert.ok(res.data.job.resultText.includes('95'));
+    assert.ok(res.data.job.resultText.includes('Petrov'));
+  }
 });
 
 test('обработка работает во всех четырёх стилях и сохраняет факты', async () => {
@@ -350,13 +366,13 @@ test('загрузка pdf на русском извлекает текст', a
   assert.ok(res.data.text.includes('Иван Петров'));
 });
 
-test('загрузка pdf на английском отклоняется по языку', async () => {
+test('загрузка pdf на английском извлекает текст', async () => {
   const buffer = fs.readFileSync(path.join(FIXTURES, 'en.pdf'));
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: 'application/pdf' }), 'en.pdf');
   const res = await request('/api/documents/upload', { method: 'POST', formData: form });
-  assert.equal(res.status, 400);
-  assert.equal(res.data.error.code, 'NOT_RUSSIAN');
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.ok(res.data.text.includes('Hello world'));
 });
 
 test('неподдерживаемый формат отклоняется', async () => {

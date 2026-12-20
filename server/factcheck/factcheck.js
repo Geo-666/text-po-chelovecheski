@@ -16,6 +16,48 @@ const STOP_WORDS = new Set([
   'данная', 'данное', 'его', 'её', 'их', 'всё', 'все', 'некоторые', 'многие',
   'большинство', 'хочу', 'давайте', 'отмечу', 'короче', 'показать', 'рассказать',
   'убрать', 'ребята', 'вместе', 'теперь', 'далее', 'затем',
+  // Английские служебные слова
+  'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'its', 'he', 'she', 'they',
+  'we', 'you', 'i', 'in', 'on', 'at', 'for', 'of', 'to', 'from', 'with', 'by', 'as',
+  'and', 'or', 'but', 'if', 'when', 'while', 'because', 'however', 'therefore', 'also',
+  'not', 'no', 'yes', 'there', 'here', 'their', 'his', 'her', 'our', 'your', 'my',
+  'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'will', 'would',
+  'can', 'could', 'should', 'may', 'might', 'must', 'do', 'does', 'did', 'so', 'such',
+  'then', 'than', 'more', 'most', 'some', 'any', 'all', 'each', 'every', 'other',
+  'another', 'into', 'over', 'under', 'about', 'after', 'before', 'between', 'during',
+  'without', 'within', 'through', 'against', 'among', 'per', 'via',
+  // Французские служебные слова
+  'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'd', 'et', 'ou', 'mais', 'donc',
+  'car', 'que', 'qui', 'quoi', 'dont', 'où', 'quand', 'si', 'comme', 'pour', 'par',
+  'sur', 'sous', 'dans', 'avec', 'sans', 'entre', 'vers', 'chez', 'depuis', 'pendant',
+  'avant', 'après', 'ce', 'cet', 'cette', 'ces', 'celui', 'celle', 'ceux', 'celles',
+  'il', 'elle', 'ils', 'elles', 'on', 'nous', 'vous', 'je', 'tu', 'me', 'te', 'se',
+  'son', 'sa', 'ses', 'leur', 'leurs', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'notre',
+  'nos', 'votre', 'vos', 'est', 'sont', 'être', 'avoir', 'ont', 'fait', 'faire',
+  'plus', 'moins', 'très', 'aussi', 'encore', 'déjà', 'toujours', 'jamais', 'rien',
+  'tout', 'tous', 'toute', 'toutes', 'autre', 'autres', 'même', 'mêmes', 'chaque',
+  'plusieurs', 'quelques', 'certains', 'certaines', 'bien', 'mal', 'alors', 'ainsi',
+  'puis', 'ensuite', 'enfin',
+  // Испанские служебные слова
+  'el', 'los', 'las', 'unos', 'unas', 'del', 'al', 'en', 'con', 'sin', 'por', 'para',
+  'sobre', 'hasta', 'desde', 'contra', 'según', 'y', 'e', 'u', 'pero', 'sino', 'aunque',
+  'porque', 'como', 'cuando', 'donde', 'quien', 'quienes', 'cual', 'cuales', 'lo',
+  'le', 'les', 'se', 'me', 'te', 'nos', 'os', 'su', 'sus', 'mi', 'mis', 'tu', 'tus',
+  'nuestro', 'nuestra', 'nuestros',
+  'nuestras', 'vuestro', 'es', 'son', 'era', 'eran', 'fue', 'fueron', 'ser', 'estar',
+  'está', 'están', 'hay', 'ha', 'han', 'he', 'has', 'hemos', 'tiene', 'tienen',
+  'tener', 'hacer', 'hace', 'hacen', 'más', 'menos', 'muy', 'también', 'todavía',
+  'ya', 'siempre', 'nunca', 'nada', 'todo', 'todos', 'toda', 'todas', 'otro', 'otra',
+  'otros', 'otras', 'mismo', 'misma', 'cada', 'varios', 'algunas', 'algunos',
+  'entonces', 'así', 'luego', 'después', 'antes', 'ahora', 'hoy',
+  // Португальские служебные слова
+  'o', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'do', 'da', 'dos', 'das', 'em', 'no',
+  'na', 'nos', 'nas', 'com', 'sem', 'pelo', 'pela', 'até', 'durante', 'segundo', 'porém',
+  'onde', 'quem', 'qual', 'quais', 'cujo', 'cuja', 'lhe', 'lhes', 'seu', 'sua', 'seus',
+  'suas', 'meu', 'minha', 'meus', 'minhas', 'teu', 'tua', 'nosso', 'nossa', 'nossos',
+  'nossas', 'vosso', 'vossa', 'é', 'são', 'foi', 'foram', 'tem', 'têm', 'ter', 'faz',
+  'fazem', 'muito', 'também', 'ainda', 'já', 'sempre', 'nunca', 'tudo', 'todos', 'toda',
+  'todas', 'mesmo', 'mesma', 'vários', 'algumas', 'alguns', 'assim', 'depois', 'agora',
 ]);
 for (const rules of [NATURAL_RULES, SIMPLE_RULES, WARM_RULES, BUSINESS_RULES]) {
   for (const [from] of rules) {
@@ -108,19 +150,19 @@ export function extractNames(text) {
   const sentences = splitSentences(flat);
   for (const sentence of sentences) {
     const tokens = [];
-    const re = /[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё-]*/g;
+    const re = /[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё][A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё-]*/g;
     let m;
     while ((m = re.exec(sentence))) {
       tokens.push(m[0]);
     }
     for (let i = 0; i < tokens.length; i++) {
       const word = tokens[i];
-      if (!/^[A-ZА-ЯЁ]/.test(word)) continue;
-      if (word === 'Я') continue;
+      if (!/^[A-ZА-ЯЁÀ-ÖØ-ÞŒ]/.test(word)) continue;
+      if (word === 'Я' || word === 'I') continue;
       const isFirst = i === 0;
-      const prevCap = i > 0 && /^[A-ZА-ЯЁ]/.test(tokens[i - 1]);
-      const nextCap = i + 1 < tokens.length && /^[A-ZА-ЯЁ]/.test(tokens[i + 1]);
-      const isAbbr = word.length >= 2 && word === word.toUpperCase() && /[А-ЯЁA-Z]/.test(word);
+      const prevCap = i > 0 && /^[A-ZА-ЯЁÀ-ÖØ-ÞŒ]/.test(tokens[i - 1]);
+      const nextCap = i + 1 < tokens.length && /^[A-ZА-ЯЁÀ-ÖØ-ÞŒ]/.test(tokens[i + 1]);
+      const isAbbr = word.length >= 2 && word === word.toUpperCase() && /[А-ЯЁA-ZÀ-ÖØ-ÞŒ]/.test(word);
       const lower = normalizeName(word);
       if (isFirst && !prevCap && !nextCap && !isAbbr) {
         // Первое слово предложения считаем именем, только если оно не служебное
@@ -132,7 +174,7 @@ export function extractNames(text) {
       if (!names.has(lower)) names.set(lower, { exact });
     }
     // Аббревиатуры внутри предложения
-    const abbrRe = /\b[А-ЯЁA-Z]{2,}\b/g;
+    const abbrRe = /(?<![A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё])[А-ЯЁA-ZÀ-ÖØ-ÞŒ]{2,}(?![A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё])/g;
     while ((m = abbrRe.exec(sentence))) {
       const lower = normalizeName(m[0]);
       if (!names.has(lower)) names.set(lower, { exact: true });
@@ -173,12 +215,12 @@ function containsToken(normalizedResult, token) {
     return re.test(normalizedResult);
   }
   if (token.exact) {
-    const re = new RegExp(`(?<![а-яa-z])${escapeRegExp(token.value)}(?![а-яa-z])`);
+    const re = new RegExp(`(?<![a-zà-öø-ÿœа-яё])${escapeRegExp(token.value)}(?![a-zà-öø-ÿœа-яё])`);
     return re.test(normalizedResult);
   }
   const base = token.value;
   const prefix = base.length <= 3 ? base : base.slice(0, Math.max(3, base.length - 2));
-  const re = new RegExp(`(?<![а-яa-z])${escapeRegExp(prefix)}`);
+  const re = new RegExp(`(?<![a-zà-öø-ÿœа-яё])${escapeRegExp(prefix)}`);
   return re.test(normalizedResult);
 }
 

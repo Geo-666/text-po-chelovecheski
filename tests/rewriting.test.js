@@ -114,3 +114,40 @@ test('разбиение на абзацы сохраняет структуру
   assert.equal(result.paragraphs.length, 2);
   assert.equal(result.text, 'Первый абзац.\n\nВторой абзац.');
 });
+
+test('промпт нейросети требует сохранить язык исходного текста', async () => {
+  const { buildSystemPrompt } = await import('../server/ai/rewriter.js');
+  for (const style of STYLES) {
+    const prompt = buildSystemPrompt(style);
+    assert.match(prompt, /на том же языке/, `стиль ${style}: нет требования сохранить язык`);
+    assert.ok(!/только переписанный текст на русском языке/.test(prompt), `стиль ${style}: промпт ограничен русским языком`);
+  }
+});
+
+test('тексты на английском, французском, испанском и португальском не ломаются движком на правилах', () => {
+  const samples = [
+    'In 2024 Ivan Petrov received 95 points, however these figures are important.',
+    'En 2024, Ivan Petrov a reçu 95 points, cependant ces chiffres sont importants.',
+    'En 2024, Ivan Petrov recibió 95 puntos, sin embargo estas cifras son importantes.',
+    'Em 2024, Ivan Petrov recebeu 95 pontos, no entanto estes números são importantes.',
+  ];
+  for (const text of samples) {
+    for (const style of STYLES) {
+      const result = rewrite(text, style);
+      assert.ok(result.text.includes('2024'), `${style}: ${result.text}`);
+      assert.ok(result.text.includes('95'), `${style}: ${result.text}`);
+      assert.ok(result.text.includes('Petrov'), `${style}: ${result.text}`);
+      assert.ok(!result.text.includes('Давайте разберёмся'), `${style}: русская вставка в иноязычный текст`);
+      const facts = verifyFacts(text, result.text);
+      assert.equal(facts.verified, true, `${style}: потеряны ${JSON.stringify(facts.discrepancies)}`);
+    }
+  }
+});
+
+test('имена с диакритикой сохраняются при проверке фактов', () => {
+  const original = 'En 2024, François Dupont a reçu 95 points à Montréal.';
+  const facts = verifyFacts(original, 'En 2024, François Dupont a obtenu 95 points à Montréal.');
+  assert.equal(facts.verified, true, JSON.stringify(facts.discrepancies));
+  const lost = verifyFacts(original, 'En 2024, il a obtenu 95 points.');
+  assert.equal(lost.verified, false);
+});

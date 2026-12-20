@@ -101,13 +101,17 @@ function charCount(text) {
   return Array.from(text).length;
 }
 
+// Поддерживаемые алфавиты: кириллица и латиница с диакритикой
+// (английский, французский, испанский, португальский).
+const SUPPORTED_LETTER_RE = /[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]/;
+
 function detectLanguageIssue(text) {
-  const letters = text.match(/[A-Za-zА-Яа-яЁё]/g) || [];
-  if (!letters.length) {
+  const allLetters = text.match(/\p{L}/gu) || [];
+  if (!allLetters.length) {
     return /\d/.test(text) ? null : 'EMPTY_TEXT';
   }
-  const cyrillic = letters.filter((ch) => /[А-Яа-яЁё]/.test(ch)).length;
-  return cyrillic / letters.length < 0.5 ? 'NOT_RUSSIAN' : null;
+  const supported = allLetters.filter((ch) => SUPPORTED_LETTER_RE.test(ch)).length;
+  return supported / allLetters.length < 0.5 ? 'NOT_RUSSIAN' : null;
 }
 
 function validateText(raw) {
@@ -128,7 +132,7 @@ function validateText(raw) {
     throw apiError('EMPTY_TEXT', 'Вставьте текст или загрузите документ');
   }
   if (issue === 'NOT_RUSSIAN') {
-    throw apiError('NOT_RUSSIAN', 'Поддерживается только русский язык. Проверьте текст и попробуйте снова.');
+    throw apiError('NOT_RUSSIAN', 'Поддерживаются русский, английский, французский, испанский и португальский языки. Проверьте текст и попробуйте снова.');
   }
   return text;
 }

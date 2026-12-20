@@ -33,7 +33,7 @@ export function escapeHtml(text) {
 
 export function capitalizeFirst(text) {
   if (!text) return text;
-  const idx = text.search(/[A-Za-zА-Яа-яЁё]/);
+  const idx = text.search(/[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]/);
   if (idx === -1) return text;
   return text.slice(0, idx) + text[idx].toUpperCase() + text.slice(idx + 1);
 }
@@ -62,8 +62,8 @@ export function splitSentences(text) {
         break;
       }
       const before = text.slice(start, i);
-      const rawWord = (before.match(/([A-Za-zА-Яа-яЁё]+)$/) || [])[1] || '';
-      const isInitial = rawWord.length === 1 && /[А-ЯЁA-Z]/.test(rawWord);
+      const rawWord = (before.match(/([A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]+)$/) || [])[1] || '';
+      const isInitial = rawWord.length === 1 && /[А-ЯЁA-ZÀ-ÖØ-ÞŒ]/.test(rawWord);
       const isAbbrev = ABBREVIATIONS.has(rawWord.toLowerCase());
       const digitAround = /\d$/.test(before) || /\d/.test(nextNoSpace);
       // Дата, число, инициал или сокращение без пробела — не конец предложения
@@ -71,7 +71,7 @@ export function splitSentences(text) {
         i = j;
         continue;
       }
-      if (/[A-ZА-ЯЁ]/.test(nextNoSpace)) {
+      if (/[A-ZА-ЯЁÀ-ÖØ-ÞŒ]/.test(nextNoSpace)) {
         sentences.push(text.slice(start, j + 1).trim());
         start = j + 1;
         i = start - 1;
@@ -85,20 +85,20 @@ export function splitSentences(text) {
       start = text.length;
       break;
     }
-    if (!/[A-ZА-ЯЁ«"„\d]/.test(nextChar)) {
+    if (!/[A-ZА-ЯЁÀ-ÖØ-ÞŒ«"„\d]/.test(nextChar)) {
       i = j;
       continue;
     }
     if (ch === '.') {
       const before = text.slice(start, i);
-      const wordMatch = before.match(/([A-Za-zА-Яа-яЁё]+)$/);
+      const wordMatch = before.match(/([A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]+)$/);
       const rawWord = wordMatch ? wordMatch[1] : '';
       const word = rawWord.toLowerCase();
       if (ABBREVIATIONS.has(word)) {
         i = j;
         continue;
       }
-      if (rawWord.length === 1 && /[А-ЯЁA-Z]/.test(rawWord)) {
+      if (rawWord.length === 1 && /[А-ЯЁA-ZÀ-ÖØ-ÞŒ]/.test(rawWord)) {
         i = j;
         continue;
       }
@@ -128,20 +128,20 @@ export function applyRules(text, rules) {
   let out = text;
   for (const [from, to] of rules) {
     const re = new RegExp(
-      `(?<![A-Za-zА-Яа-яЁё])${escapeRegExp(from)}(?![A-Za-zА-Яа-яЁё])`,
+      `(?<![A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё])${escapeRegExp(from)}(?![A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё])`,
       'gi',
     );
     out = out.replace(re, (matched) => {
       if (/\d/.test(matched)) return matched;
-      if (matched.length > 1 && matched === matched.toUpperCase() && /[А-ЯЁA-Z]/.test(matched)) {
+      if (matched.length > 1 && matched === matched.toUpperCase() && /[А-ЯЁA-ZÀ-ÖØ-ÞŒ]/.test(matched)) {
         return matched;
       }
-      if (/[A-ZА-ЯЁ]/.test(matched.slice(1))) return matched;
+      if (/[A-ZА-ЯЁÀ-ÖØ-ÞŒ]/.test(matched.slice(1))) return matched;
       const first = matched[0];
       const isCapitalized = first === first.toUpperCase() && first !== first.toLowerCase();
       if (!to) return '';
       if (isCapitalized) {
-        const idx = to.search(/[A-Za-zА-Яа-яЁё]/);
+        const idx = to.search(/[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]/);
         if (idx === -1) return to;
         return to.slice(0, idx) + to[idx].toUpperCase() + to.slice(idx + 1);
       }
@@ -205,8 +205,8 @@ export function cleanupText(text) {
   return text
     .replace(/[ ]{2,}/g, ' ')
     .replace(/\s+([,.;:!?])/g, '$1')
-    .replace(/([,;:])(?=[A-Za-zА-Яа-яЁё«"])/g, '$1 ')
-    .replace(/([.!?…])(?=[A-Za-zА-Яа-яЁё])/g, '$1 ')
+    .replace(/([,;:])(?=[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё«"])/g, '$1 ')
+    .replace(/([.!?…])(?=[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё])/g, '$1 ')
     .replace(/([.!?…])\s{2,}/g, '$1 ')
     .trim();
 }
@@ -237,8 +237,14 @@ export function rewrite(text, style) {
     })
     .filter(Boolean);
 
+  // Тёплое вступление — только для русскоязычного текста: в латинице
+  // русская фраза выглядела бы чужеродно.
+  const letters = outParagraphs.join(' ').match(/\p{L}/gu) || [];
+  const cyrillic = letters.filter((ch) => /[А-Яа-яЁё]/.test(ch)).length;
+  const isRussian = letters.length > 0 && cyrillic / letters.length >= 0.5;
   if (
     style === 'warm'
+    && isRussian
     && outParagraphs.length
     && !/^(уважаем|давайте|здравствуй|привет)/i.test(outParagraphs[0])
     && outParagraphs.join(' ').length > 60

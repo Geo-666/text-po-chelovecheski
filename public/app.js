@@ -27,6 +27,8 @@ const ICONS = {
   user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   history: '<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><polyline points="12 7 12 12 15 14"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
   redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>',
@@ -205,20 +207,37 @@ function go(hash) {
 function renderHeader() {
   const { path } = parseHash();
   const header = document.getElementById('header');
+  header.classList.remove('menu-open');
   const link = (href, label, key, extra = '') => {
     const current = path === key ? 'aria-current="page"' : '';
     return `<a class="nav-link ${extra}" href="${href}" ${current}>${esc(label)}</a>`;
   };
-  const nav = state.user
-    ? `${link('#/home', 'Новый текст', 'home', 'nav-new')}
-       ${link('#/history', 'История', 'history')}
-       ${link('#/profile', 'Профиль', 'profile')}`
-    : '<a class="nav-link btn-nav" href="#/auth">Войти</a>';
+  const items = state.user
+    ? [link('#/home', 'Новый текст', 'home', 'nav-new'),
+       link('#/history', 'История', 'history'),
+       link('#/profile', 'Профиль', 'profile')]
+    : ['<a class="nav-link btn-nav" href="#/auth">Войти</a>'];
+  const nav = items
+    .map((item, i) => `<span class="nav-item" style="--i:${i}">${item}</span>`)
+    .join('');
   header.innerHTML = `
     <div class="header-inner">
       <a class="logo" href="${state.user ? '#/home' : '#/auth'}" aria-label="Текст по-человечески — на главную"><span class="logo-mark" aria-hidden="true">Т</span><span class="logo-text">Текст по-человечески</span></a>
-      <nav class="nav" aria-label="Основная навигация">${nav}</nav>
+      <div class="header-right">
+        <nav class="nav" id="nav" aria-label="Основная навигация">
+          <span class="nav-pill" aria-hidden="true"></span>
+          ${nav}
+        </nav>
+        <button type="button" class="btn btn-icon btn-ghost theme-toggle" id="theme-toggle" aria-label="Переключить тему" title="Переключить тему">
+          <span class="icon-sun">${icon('sun')}</span>
+          <span class="icon-moon">${icon('moon')}</span>
+        </button>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Открыть меню" aria-expanded="false" aria-controls="nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
     </div>`;
+  header.dispatchEvent(new CustomEvent('header:rendered', { bubbles: true }));
 }
 
 function renderFooter(path) {
@@ -232,7 +251,11 @@ function renderFooter(path) {
   }
   footer.hidden = false;
   const version = state.version ? ` · v${esc(state.version)}` : '';
-  footer.innerHTML = `<div class="footer-inner">© ${new Date().getFullYear()} Текст по-человечески. Все права защищены.${version}</div>`;
+  const garland = Array.from({ length: 11 }, (_, i) => `<span style="--i:${i}"></span>`).join('');
+  footer.innerHTML = `<div class="footer-inner">
+    <div class="garland" aria-hidden="true">${garland}</div>
+    <div class="footer-copy">© ${new Date().getFullYear()} Текст по-человечески. Все права защищены.${version}</div>
+  </div>`;
 }
 
 function serviceScreen({ image, title, text, actions = [] }) {

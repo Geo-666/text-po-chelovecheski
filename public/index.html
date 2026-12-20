@@ -1,21 +1,41 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="«Текст по-человечески» — меняет подачу текста, сохраняя смысл, факты, имена и цифры.">
-  <meta name="theme-color" content="#1C120E">
+  <meta name="theme-color" content="#0a1128">
   <title>Текст по-человечески</title>
   <link rel="icon" href="/assets/illustrations/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Перейти к содержимому</a>
+
+  <!-- Зимняя сцена: только декоративные CSS-слои -->
+  <div id="winter-scene" class="winter-scene" aria-hidden="true">
+    <div class="scene-stars"></div>
+    <div class="scene-moon"></div>
+    <div class="scene-trees">
+      <span class="scene-tree" style="--x:5%;--w:86px;--h:180px;--o:.85"></span>
+      <span class="scene-tree" style="--x:15%;--w:54px;--h:112px;--o:.6"></span>
+      <span class="scene-tree" style="--x:24%;--w:38px;--h:80px;--o:.42"></span>
+      <span class="scene-tree" style="--x:80%;--w:96px;--h:200px;--o:.8"></span>
+      <span class="scene-tree" style="--x:91%;--w:58px;--h:124px;--o:.55"></span>
+    </div>
+    <div class="scene-hills scene-hills-back"></div>
+    <div class="scene-hills scene-hills-front"></div>
+  </div>
+
+  <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="trail-canvas" class="trail-canvas" aria-hidden="true"></canvas>
+
   <header id="header" class="header"></header>
   <main id="main" class="main" tabindex="-1"></main>
   <footer id="footer" class="footer"></footer>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
   <div id="modal-root"></div>
+  <script type="module" src="/design.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

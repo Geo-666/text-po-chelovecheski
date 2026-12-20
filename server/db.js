@@ -1,18 +1,16 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, TTL_MS } from './config.js';
+import { DATA_DIR, DB_PATH, IS_AMVERA, TTL_MS } from './config.js';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
-const dbPath = process.env.DB_PATH || path.join(DATA_DIR, 'app.db');
-export const db = new DatabaseSync(dbPath);
+export const db = new DatabaseSync(DB_PATH);
 
 // Amvera не рекомендует WAL на постоянном хранилище: там используем DELETE.
 const JOURNAL_MODES = new Set(['WAL', 'DELETE', 'TRUNCATE', 'PERSIST', 'MEMORY']);
 const requestedJournal = (process.env.SQLITE_JOURNAL_MODE || '').toUpperCase();
 const journalMode = JOURNAL_MODES.has(requestedJournal)
   ? requestedJournal
-  : (process.env.AMVERA === '1' ? 'DELETE' : 'WAL');
+  : (IS_AMVERA ? 'DELETE' : 'WAL');
 db.exec(`PRAGMA journal_mode = ${journalMode};`);
 db.exec('PRAGMA foreign_keys = ON;');
 

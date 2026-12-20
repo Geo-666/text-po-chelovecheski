@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
-  PORT, PUBLIC_DIR, DATA_DIR, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
+  PORT, PUBLIC_DIR, DATA_DIR, DB_PATH, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
   MAX_PROCESSING_MS,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
   APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN, APP_VERSION,
@@ -855,6 +855,10 @@ if (wipeTag) {
 
 const server = app.listen(PORT, () => {
   console.log(`«Текст по-человечески» запущен: http://localhost:${PORT}`);
+  console.log(`База данных: ${DB_PATH}`);
+  if (process.env.WIPE_USERS && String(process.env.WIPE_USERS).trim()) {
+    console.log('[wipe] переменная WIPE_USERS задана — очистка выполнится только при новой метке.');
+  }
   console.log(`TTL хранения: ${TTL_DAYS} дн. Лимиты: ${MAX_TEXT_CHARS} знаков, ${MAX_FILE_BYTES} байт.`);
   console.log(isGigaChatConfigured()
     ? `Нейросеть GigaChat: подключена, модель ${GIGACHAT_MODEL}.`

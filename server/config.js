@@ -23,10 +23,23 @@ try {
   // package.json недоступен — используем заглушку
 }
 export { APP_VERSION };
-// На Amvera постоянное хранилище монтируется в /data, а переменная AMVERA=1
-// выставляется платформой. Локально и на других хостингах — ./data.
-const DEFAULT_DATA_DIR = process.env.AMVERA === '1' ? '/data' : path.join(ROOT_DIR, 'data');
-export const DATA_DIR = process.env.DATA_DIR || DEFAULT_DATA_DIR;
+// На Amvera постоянное хранилище монтируется в /data, а переменная AMVERA
+// выставляется платформой (значение 1). Локально и на других хостингах — ./data.
+export const IS_AMVERA = Boolean(process.env.AMVERA) && process.env.AMVERA !== '0';
+const DEFAULT_DATA_DIR = IS_AMVERA ? '/data' : path.join(ROOT_DIR, 'data');
+const rawDataDir = (process.env.DATA_DIR || '').trim();
+// На Amvera постоянно только хранилище /data. Любой другой путь (./data,
+// /app/data и т.п.) живёт внутри контейнера и теряется при перезапуске или
+// пересборке — принудительно используем /data.
+const isPersistentPath = (p) => p === '/data' || p.startsWith('/data/');
+const useRawDataDir = rawDataDir && (!IS_AMVERA || (path.isAbsolute(rawDataDir) && isPersistentPath(rawDataDir)));
+export const DATA_DIR = useRawDataDir ? rawDataDir : DEFAULT_DATA_DIR;
+
+const rawDbPath = (process.env.DB_PATH || '').trim();
+// То же правило для DB_PATH: файл базы на Amvera должен лежать в /data.
+export const DB_PATH = rawDbPath && (!IS_AMVERA || (path.isAbsolute(rawDbPath) && isPersistentPath(rawDbPath)))
+  ? rawDbPath
+  : path.join(DATA_DIR, 'app.db');
 
 /* Секрет можно задать обычной переменной или в base64 через <ИМЯ>_B64.
  * Второй вариант нужен на хостингах, которые ломаются на спецсимволах

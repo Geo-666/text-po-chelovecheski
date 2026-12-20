@@ -67,8 +67,14 @@ for (const rules of [NATURAL_RULES, SIMPLE_RULES, WARM_RULES, BUSINESS_RULES]) {
   }
 }
 
+// Диакритика латиницы (Iván ↔ Ivan, François ↔ Francois) не должна считаться
+// потерей имени при проверке фактов.
+function stripDiacritics(str) {
+  return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 function normalizeName(word) {
-  return word.toLowerCase().replace(/ё/g, 'е');
+  return stripDiacritics(word.toLowerCase()).replace(/ё/g, 'е');
 }
 
 function normalizeNumber(value) {
@@ -198,8 +204,7 @@ export function extractSignificantTokens(text) {
 }
 
 function normalizeForSearch(text) {
-  return String(text)
-    .toLowerCase()
+  return stripDiacritics(String(text).toLowerCase())
     .replace(/ё/g, 'е')
     .replace(/(\d)[ \u00A0](?=\d)/g, '$1');
 }

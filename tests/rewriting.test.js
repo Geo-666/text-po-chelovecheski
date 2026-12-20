@@ -150,4 +150,7 @@ test('имена с диакритикой сохраняются при про�
   assert.equal(facts.verified, true, JSON.stringify(facts.discrepancies));
   const lost = verifyFacts(original, 'En 2024, il a obtenu 95 points.');
   assert.equal(lost.verified, false);
+  // Модель может добавить или убрать ударение в имени — это не потеря факта.
+  const accentAdded = verifyFacts('En 2024, Ivan Petrov recibió 95 puntos.', 'En 2024, Iván Petróv consiguió 95 puntos.');
+  assert.equal(accentAdded.verified, true, JSON.stringify(accentAdded.discrepancies));
 });

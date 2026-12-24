@@ -4,30 +4,36 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
-  PORT, PUBLIC_DIR, DATA_DIR, DB_PATH, MAX_TEXT_CHARS, MAX_FILE_BYTES, MAX_HTML_BYTES,
-  MAX_PROCESSING_MS,
+  PORT, PUBLIC_DIR, DATA_DIR, DB_PATH, MAX_TEXT_CHARS, MAX_HTML_BYTES,
+  MAX_PROCESSING_MS, FREE_GENERATIONS_LIMIT, ADMIN_MAX_CHARS, isAdminEmail,
   TTL_DAYS, STYLES, STYLE_LABELS, ALLOWED_EXTENSIONS, GIGACHAT_MODEL,
-  APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN, APP_VERSION,
+  APP_BASE_URL, PASSWORD_RESET_TTL_MS, METRICS_TOKEN, APP_VERSION, CONSENT_VERSION,
   RATE_LIMIT_WINDOW_MS, RATE_LIMIT_LOGIN_IP, RATE_LIMIT_LOGIN_EMAIL,
   RATE_LIMIT_FORGOT_IP, RATE_LIMIT_FORGOT_EMAIL,
 } from './config.js';
 import { createRateLimiter } from './rate-limit.js';
+import { reserveOriginal, finishReservation, cancelReservation } from './plan-accounting.js';
+import { createPlanRecovery, cancelPlanRecovery, completePlanRecovery } from './plan-recovery.js';
+import { getPlanDefinition } from './plans.js';
 import {
   db, nowIso, expiryIso, trackEvent, recordUsage,
   cleanupExpired, startCleanupJob, wipeAllUsers,
+  getEmailGenerations, recordEmailOriginal, reserveFreeOriginal, cancelFreeReservation,
 } from './db.js';
 import {
   registerUser, authenticate, createSession, setSessionCookie, destroySession,
   getUserByRequest, optionalAuth, requireAuth, clearSessionCookie,
   createPasswordReset, resetPasswordWithToken, findPasswordReset, isValidEmail,
+  validatePassword, hashPassword,
 } from './auth.js';
-import { sendResetEmail, isMailConfigured } from './mail.js';
+import { sendResetEmail, sendPlanRecoveryEmail, isMailConfigured } from './mail.js';
 import { sendError } from './http.js';
 import { rewrite } from './rewriting/engine.js';
 import { rewriteWithAi, isGigaChatConfigured } from './ai/rewriter.js';
 import { startVkBot, stopVkBot, isVkBotConfigured, notifyUsage, notifyRegistration } from './vk/bot.js';
 import { verifyFacts } from './factcheck/factcheck.js';
 import { buildDocxFromHtml } from './docx.js';
+import { formatAcademicHtml } from './academic-format.js';
 import { extractTextFromFile, detectFileKind } from './file-text.js';
 
 const app = express();
@@ -47,12 +53,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// 50 000 Unicode-знаков могут занимать до 600 000 байт при JSON-экранировании.
+app.use('/api/process', express.json({ limit: '600kb' }));
 app.use(express.json({ limit: '300kb' }));
 app.use(optionalAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_BYTES, files: 1 },
+  limits: { files: 1 },
 });
 
 function apiError(code, message, extra = {}) {
@@ -76,6 +84,9 @@ function handleError(err, res) {
       WEAK_PASSWORD: 400,
       CONSENT_REQUIRED: 400,
       EMAIL_TAKEN: 409,
+      FREE_LIMIT_REACHED: 403,
+      PLAN_LIMIT_REACHED: 403,
+      PLAN_BUSY: 409,
       INVALID_CREDENTIALS: 401,
       AUTH_REQUIRED: 401,
       NOT_FOUND: 404,
@@ -84,6 +95,9 @@ function handleError(err, res) {
       GIGACHAT_NOT_CONFIGURED: 503,
       GIGACHAT_ERROR: 502,
       INVALID_RESET_TOKEN: 400,
+      INVALID_RECOVERY_TOKEN: 400,
+      RECOVERY_CONFLICT: 409,
+      MAIL_NOT_CONFIGURED: 503,
       WEAK_PASSWORD: 400,
       INVALID_PASSWORD: 400,
       MAIL_ERROR: 502,
@@ -101,6 +115,60 @@ function charCount(text) {
   return Array.from(text).length;
 }
 
+function currentOriginals(user) {
+  const row = db.prepare(`
+    SELECT (SELECT COUNT(*) FROM paid_originals o WHERE o.plan_id = p.id) AS count
+    FROM paid_plans p JOIN users u ON u.id = p.user_id AND u.email = p.email
+    WHERE p.user_id = ? AND p.expires_at > ? ORDER BY p.id DESC LIMIT 1
+  `).get(user.id, nowIso());
+  return row ? Number(row.count) : getEmailGenerations(user.email);
+}
+
+function activePlanDefinition(userId) {
+  const activePlan = db.prepare(`
+    SELECT p.plan FROM paid_plans p JOIN users u ON u.id = p.user_id AND u.email = p.email
+    WHERE p.user_id = ? AND p.expires_at > ? ORDER BY p.id DESC LIMIT 1
+  `).get(userId, nowIso());
+  if (!activePlan) return null;
+  const definition = getPlanDefinition(activePlan.plan);
+  if (!definition || activePlan.plan === 'free') {
+    throw apiError('INVALID_PLAN', 'Не удалось определить условия тарифа.');
+  }
+  return definition;
+}
+
+/** Лимит ввода на текст для пользователя: у администратора — платный лимит. */
+function maxCharsFor(user) {
+  if (isAdminEmail(user?.email)) return ADMIN_MAX_CHARS;
+  return activePlanDefinition(user.id)?.maxChars ?? MAX_TEXT_CHARS;
+}
+
+const PLAN_LABELS = {
+  single: 'Разовый',
+  session: 'Сессия',
+  term: 'Семестр',
+  halfyear: 'Полгода',
+};
+
+/** Активный платный тариф с названием и сроком действия или null. */
+function activePlanInfo(userId) {
+  const plan = db.prepare(`
+    SELECT p.plan, p.expires_at FROM paid_plans p JOIN users u ON u.id = p.user_id AND u.email = p.email
+    WHERE p.user_id = ? AND p.expires_at > ? ORDER BY p.id DESC LIMIT 1
+  `).get(userId, nowIso());
+  if (!plan) return null;
+  return { key: plan.plan, name: PLAN_LABELS[plan.plan] || plan.plan, expiresAt: plan.expires_at };
+}
+
+/** Активная запись бесплатного счётчика email или null. */
+function activeEmailUsage(email) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return null;
+  const row = db.prepare('SELECT generations, expires_at FROM email_usage WHERE email = ?').get(key);
+  if (!row || row.expires_at <= nowIso()) return null;
+  return row;
+}
+
 // Поддерживаемые алфавиты: кириллица и латиница с диакритикой
 // (английский, французский, испанский, португальский).
 const SUPPORTED_LETTER_RE = /[A-Za-zÀ-ÖØ-öø-ÿŒœА-Яа-яЁё]/;
@@ -114,17 +182,17 @@ function detectLanguageIssue(text) {
   return supported / allLetters.length < 0.5 ? 'NOT_RUSSIAN' : null;
 }
 
-function validateText(raw) {
+function validateText(raw, limit = MAX_TEXT_CHARS) {
   const text = String(raw ?? '').replace(/\r\n?/g, '\n').trim();
   if (!text) {
     throw apiError('EMPTY_TEXT', 'Вставьте текст или загрузите документ');
   }
   const length = charCount(text);
-  if (length > MAX_TEXT_CHARS) {
+  if (length > limit) {
     throw apiError(
       'TEXT_TOO_LONG',
-      `Текст содержит ${length} знаков. Сократите его до ${MAX_TEXT_CHARS} знаков.`,
-      { length, limit: MAX_TEXT_CHARS },
+      `Текст содержит ${length} знаков. Сократите его до ${limit} знаков.`,
+      { length, limit },
     );
   }
   const issue = detectLanguageIssue(text);
@@ -170,6 +238,20 @@ export function htmlToPlainText(html) {
     .trim();
 }
 
+/** Все неистёкшие результаты для этого оригинала: переключение между стилями. */
+function getJobVariants(userId, originalText) {
+  if (!userId || !originalText) return [];
+  return db.prepare(`
+    SELECT id, style FROM processing_jobs
+    WHERE user_id = ? AND original_text = ? AND expires_at > ?
+    ORDER BY created_at ASC, id ASC
+  `).all(userId, originalText, nowIso()).map((row) => ({
+    id: row.id,
+    style: row.style,
+    styleLabel: STYLE_LABELS[row.style] || row.style,
+  }));
+}
+
 function serializeJob(row, detail = true) {
   const base = {
     id: row.id,
@@ -194,6 +276,7 @@ function serializeJob(row, detail = true) {
     resultText: row.result_text,
     discrepancies: safeParseJson(row.discrepancies, []),
     durationMs: row.duration_ms,
+    variants: getJobVariants(row.user_id, row.original_text),
   };
 }
 
@@ -306,7 +389,69 @@ app.get('/api/auth/me', (req, res) => {
   if (!req.user) return res.json({ user: null, stats: null });
   const jobs = db.prepare('SELECT COUNT(*) AS c FROM processing_jobs WHERE user_id = ?').get(req.user.id).c;
   const documents = db.prepare('SELECT COUNT(*) AS c FROM documents WHERE user_id = ?').get(req.user.id).c;
-  res.json({ user: req.user, stats: { jobs: Number(jobs), documents: Number(documents) } });
+  const isAdmin = isAdminEmail(req.user.email);
+  const plan = activePlanInfo(req.user.id);
+  const definition = plan ? getPlanDefinition(plan.key) : null;
+  const freeUsage = plan || isAdmin ? null : activeEmailUsage(req.user.email);
+  res.json({
+    user: req.user,
+    stats: {
+      jobs: Number(jobs),
+      documents: Number(documents),
+      originals: currentOriginals(req.user),
+      maxTextChars: isAdmin ? ADMIN_MAX_CHARS : (definition?.maxChars ?? MAX_TEXT_CHARS),
+      plan: isAdmin
+        ? { name: 'Администратор', expiresAt: null, texts: null }
+        : (plan ? { name: plan.name, expiresAt: plan.expiresAt, texts: definition?.texts ?? null } : null),
+      free: plan || isAdmin ? null : {
+        generations: freeUsage ? Number(freeUsage.generations) : 0,
+        limit: FREE_GENERATIONS_LIMIT,
+        expiresAt: freeUsage ? freeUsage.expires_at : null,
+      },
+    },
+  });
+});
+
+/* --------------------- Восстановление платного доступа ---------------------- */
+
+app.post('/api/auth/plan-recovery/request', ...forgotRateLimit, async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!isValidEmail(email)) throw apiError('INVALID_EMAIL', 'Укажите корректный email');
+    if (!isMailConfigured()) throw apiError('MAIL_NOT_CONFIGURED', 'Восстановление временно недоступно.');
+    const token = createPlanRecovery(db, { email });
+    if (token) {
+      const link = `${APP_BASE_URL}/#/plan-recovery?token=${encodeURIComponent(token)}`;
+      try {
+        await sendPlanRecoveryEmail({ to: email, link });
+      } catch {
+        cancelPlanRecovery(db, token);
+        console.error('Plan recovery email delivery failed');
+      }
+    }
+    return res.json({ ok: true, message: 'Если доступ можно восстановить, на указанный адрес отправлено письмо.' });
+  } catch (err) {
+    return handleError(err, res);
+  }
+});
+
+app.post('/api/auth/plan-recovery/complete', ...loginRateLimit, (req, res) => {
+  try {
+    const { token, password, consent } = req.body || {};
+    if (consent !== true) throw apiError('CONSENT_REQUIRED', 'Нужно согласие на обработку персональных данных');
+    validatePassword(password);
+    const salt = crypto.randomBytes(16).toString('hex');
+    const user = completePlanRecovery(db, {
+      token, passwordHash: hashPassword(password, salt), salt, consentVersion: CONSENT_VERSION,
+    });
+    const sessionToken = createSession(user.id);
+    setSessionCookie(res, sessionToken, req);
+    return res.json({ ok: true, user });
+  } catch (err) {
+    if (err.code === 'INVALID_RECOVERY_TOKEN') err.message = 'Ссылка недействительна или истекла.';
+    if (err.code === 'RECOVERY_CONFLICT') err.message = 'Не удалось восстановить доступ. Обратитесь в поддержку.';
+    return handleError(err, res);
+  }
 });
 
 /* --------------------- Восстановление пароля ---------------------- */
@@ -392,17 +537,11 @@ function decodeOriginalName(name) {
 app.post('/api/documents/upload', requireAuth, (req, res) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
-      if (uploadErr.code === 'LIMIT_FILE_SIZE') {
-        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 1 MB. Выберите файл меньше 1 MB.');
-      }
       return sendError(res, 400, 'INVALID_INPUT', 'Не удалось загрузить файл. Попробуйте ещё раз.');
     }
     try {
       if (!req.file) {
         return sendError(res, 400, 'EMPTY_TEXT', 'Выберите файл docx или pdf');
-      }
-      if (req.file.size > MAX_FILE_BYTES) {
-        return sendError(res, 413, 'FILE_TOO_LARGE', 'Файл больше 1 MB. Выберите файл меньше 1 MB.');
       }
       const filename = decodeOriginalName(req.file.originalname || 'document');
       const ext = (filename.match(/\.[^.]+$/) || [''])[0].toLowerCase();
@@ -423,7 +562,7 @@ app.post('/api/documents/upload', requireAuth, (req, res) => {
       if (!text) {
         return sendError(res, 400, 'EMPTY_TEXT', 'В документе не найдено текста');
       }
-      text = validateText(text);
+      text = validateText(text, maxCharsFor(req.user));
       if (req.user) {
         const now = nowIso();
         db.prepare(`
@@ -451,6 +590,8 @@ app.post('/api/documents/upload', requireAuth, (req, res) => {
 
 app.post('/api/process', requireAuth, async (req, res) => {
   const { text: rawText, style, engine: rawEngine } = req.body || {};
+  let reservation = null;
+  let freeReservation = null;
   try {
     if (!STYLES.includes(style)) {
       throw apiError('INVALID_STYLE', 'Выберите один из стилей: естественный, простой, тёплый или деловой');
@@ -459,7 +600,8 @@ app.post('/api/process', requireAuth, async (req, res) => {
     if (!['auto', 'rules', 'gigachat'].includes(engineParam)) {
       throw apiError('INVALID_ENGINE', 'Движок обработки: auto, rules или gigachat');
     }
-    const text = validateText(rawText);
+    const planDefinition = activePlanDefinition(req.user.id);
+    const text = validateText(rawText, maxCharsFor(req.user));
 
     // Выбор движка: по умолчанию — нейросеть, если задан ключ, иначе правила.
     let engine = engineParam;
@@ -471,6 +613,53 @@ app.post('/api/process', requireAuth, async (req, res) => {
         'GIGACHAT_NOT_CONFIGURED',
         'Нейросеть GigaChat не настроена: впишите GIGACHAT_CRED в файл .env и перезапустите сервер. См. docs/gigachat.md.',
       );
+    }
+
+    // Этот оригинал уже обработан в выбранном стиле: возвращаем сохранённый
+    // результат без повторной генерации и без списания лимита.
+    if (req.user) {
+      const existing = db.prepare(`
+        SELECT * FROM processing_jobs
+        WHERE user_id = ? AND original_text = ? AND style = ? AND expires_at > ?
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      `).get(req.user.id, text, style, nowIso());
+      if (existing) {
+        return res.json({
+          saved: true,
+          job: serializeJob(existing, true),
+          originals: currentOriginals(req.user),
+        });
+      }
+    }
+
+    // Лимит бесплатной версии по email (не сбрасывается при удалении аккаунта).
+    // Считаются уникальные оригиналы: один и тот же оригинал можно бесплатно
+    // обработать во всех оставшихся стилях.
+    // Администраторы обрабатываются без списания квоты тарифа.
+    if (isAdminEmail(req.user.email)) {
+      // квота не расходуется
+    } else if (planDefinition) {
+      try {
+        reservation = reserveOriginal(db, { userId: req.user.id, original: text });
+      } catch (err) {
+        if (err.code === 'PLAN_LIMIT_REACHED') throw apiError(err.code, 'Лимит оригиналов по тарифу исчерпан.');
+        if (err.code === 'PLAN_BUSY') throw apiError(err.code, 'Дождитесь завершения текущей обработки.');
+        throw err;
+      }
+    } else {
+      freeReservation = reserveFreeOriginal(req.user.email, text, FREE_GENERATIONS_LIMIT);
+    }
+
+    // Другой процесс мог сохранить результат между первым поиском и получением резерва.
+    const completed = db.prepare(`
+      SELECT * FROM processing_jobs
+      WHERE user_id = ? AND original_text = ? AND style = ? AND expires_at > ?
+      ORDER BY created_at DESC, id DESC LIMIT 1
+    `).get(req.user.id, text, style, nowIso());
+    if (completed) {
+      if (reservation) cancelReservation(db, reservation.token);
+      if (freeReservation) cancelFreeReservation(freeReservation);
+      return res.json({ saved: true, job: serializeJob(completed, true), originals: currentOriginals(req.user) });
     }
 
     trackEvent(req.user?.id, 'process_started', { style, engine });
@@ -530,7 +719,7 @@ app.post('/api/process', requireAuth, async (req, res) => {
     const expiresAt = expiryIso();
     let id = null;
     if (req.user) {
-      const info = db.prepare(`
+      const saveJob = () => db.prepare(`
         INSERT INTO processing_jobs (
           user_id, style, original_text, result_html, result_text,
           facts_verified, discrepancies, status, duration_ms, created_at, updated_at, expires_at
@@ -548,13 +737,38 @@ app.post('/api/process', requireAuth, async (req, res) => {
         now,
         expiresAt,
       );
+      let info;
+      if (reservation) {
+        info = finishReservation(db, reservation.token, Date.now(), saveJob);
+        reservation = null;
+      } else if (isAdminEmail(req.user.email)) {
+        // Администратор: результат сохраняется без резерва и списания квоты.
+        info = saveJob();
+      } else {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const held = db.prepare('SELECT 1 FROM free_reservations WHERE token = ? AND expires_at > ?')
+            .get(freeReservation, nowIso());
+          if (!held) throw apiError('RESERVATION_EXPIRED', 'Время обработки истекло. Попробуйте ещё раз.');
+          recordEmailOriginal(req.user.email, text);
+          info = saveJob();
+          cancelFreeReservation(freeReservation);
+          db.exec('COMMIT');
+          freeReservation = null;
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+      }
       id = Number(info.lastInsertRowid);
     }
     trackEvent(req.user?.id, 'process_success', {
       style, engine: rewritten.engine, duration_ms: durationMs, tokens: tokensTotal, facts_verified: facts.verified, saved: Boolean(req.user),
     });
+    const variants = req.user ? getJobVariants(req.user.id, text) : [];
     res.json({
       saved: Boolean(req.user),
+      originals: req.user ? currentOriginals(req.user) : 0,
       job: {
         id,
         style,
@@ -569,9 +783,12 @@ app.post('/api/process', requireAuth, async (req, res) => {
         createdAt: now,
         updatedAt: now,
         expiresAt: req.user ? expiresAt : null,
+        variants,
       },
     });
   } catch (err) {
+    if (reservation) cancelReservation(db, reservation.token);
+    if (freeReservation) cancelFreeReservation(freeReservation);
     handleError(err, res);
   }
 });
@@ -674,7 +891,9 @@ function sendDocx(res, buffer, filename) {
 app.get('/api/history/:id/export', requireAuth, async (req, res) => {
   try {
     const row = findOwnedJob(req, req.params.id);
-    const buffer = await buildDocxFromHtml(row.result_html, `Результат — ${STYLE_LABELS[row.style] || row.style}`);
+    const buffer = await buildDocxFromHtml(row.result_html, `Результат — ${STYLE_LABELS[row.style] || row.style}`, {
+      watermark: !isAdminEmail(req.user.email) && !activePlanDefinition(req.user.id),
+    });
     trackEvent(req.user.id, 'export_docx', { job_id: row.id });
     sendDocx(res, buffer, `text-po-chelovecheski-${row.id}.docx`);
   } catch (err) {
@@ -693,9 +912,25 @@ app.post('/api/export', requireAuth, async (req, res) => {
     }
     const safeHtml = sanitizeEditorHtml(rawHtml);
     const title = String(req.body?.title || 'Результат обработки').slice(0, 120);
-    const buffer = await buildDocxFromHtml(safeHtml, title);
+    const buffer = await buildDocxFromHtml(safeHtml, title, { watermark: !isAdminEmail(req.user?.email) && !activePlanDefinition(req.user.id) });
     trackEvent(req.user?.id, 'export_docx', { job_id: null });
     sendDocx(res, buffer, 'text-po-chelovecheski.docx');
+  } catch (err) {
+    handleError(err, res);
+  }
+});
+
+app.post('/api/preview', async (req, res) => {
+  try {
+    const rawHtml = String(req.body?.html ?? '');
+    if (!rawHtml.trim()) {
+      throw apiError('INVALID_INPUT', 'Нет текста для предпросмотра');
+    }
+    if (Buffer.byteLength(rawHtml, 'utf8') > MAX_HTML_BYTES) {
+      throw apiError('INVALID_INPUT', 'Слишком большой объём текста');
+    }
+    const safeHtml = sanitizeEditorHtml(rawHtml);
+    res.json({ html: formatAcademicHtml(safeHtml) });
   } catch (err) {
     handleError(err, res);
   }
@@ -706,9 +941,17 @@ app.post('/api/export', requireAuth, async (req, res) => {
 app.delete('/api/account', requireAuth, (req, res) => {
   try {
     const userId = req.user.id;
-    db.prepare('DELETE FROM expired_jobs WHERE user_id = ?').run(userId);
-    db.prepare('DELETE FROM analytics_events WHERE user_id = ?').run(userId);
-    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE paid_plans SET user_id = 0 WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM expired_jobs WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM analytics_events WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
     clearSessionCookie(res, req);
     trackEvent(null, 'account_deleted', {});
     res.json({ ok: true });
@@ -789,7 +1032,6 @@ app.get('/api/health', (_req, res) => {
     version: APP_VERSION,
     ttlDays: TTL_DAYS,
     maxTextChars: MAX_TEXT_CHARS,
-    maxFileBytes: MAX_FILE_BYTES,
     ai: {
       enabled: isGigaChatConfigured(),
       model: isGigaChatConfigured() ? GIGACHAT_MODEL : null,
@@ -863,7 +1105,7 @@ const server = app.listen(PORT, () => {
   if (process.env.WIPE_USERS && String(process.env.WIPE_USERS).trim()) {
     console.log('[wipe] переменная WIPE_USERS задана — очистка выполнится только при новой метке.');
   }
-  console.log(`TTL хранения: ${TTL_DAYS} дн. Лимиты: ${MAX_TEXT_CHARS} знаков, ${MAX_FILE_BYTES} байт.`);
+  console.log(`TTL хранения: ${TTL_DAYS} дн. Лимиты: ${MAX_TEXT_CHARS} знаков.`);
   console.log(isGigaChatConfigured()
     ? `Нейросеть GigaChat: подключена, модель ${GIGACHAT_MODEL}.`
     : 'Нейросеть GigaChat: не настроена, используется движок на правилах (GIGACHAT_CRED в .env).');

@@ -1,7 +1,16 @@
 import {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType,
-  BorderStyle, NumberFormat,
+  BorderStyle, NumberFormat, LineRuleType, Footer, PageNumber,
 } from 'docx';
+
+// Оформление по требованиям к рефератам и курсовым работам:
+// Times New Roman 14 пт, полуторный интервал, абзацный отступ 1,25 см,
+// выравнивание по ширине, поля: левое 30 мм, правое 15 мм, верхнее и нижнее 20 мм.
+const ACADEMIC_FONT = 'Times New Roman';
+const ACADEMIC_FONT_SIZE = 28; // 14 пт (в половинных пунктах)
+const LINE_SPACING = 360; // 1,5 интервала (240 — одинарный)
+const FIRST_LINE_INDENT = 709; // 1,25 см в twips
+const PAGE_MARGINS = { top: 1134, bottom: 1134, left: 1701, right: 850 }; // 20 / 20 / 30 / 15 мм
 
 function decodeEntities(text) {
   return text
@@ -97,49 +106,67 @@ function toTextRuns(runs) {
     text: r.text,
     bold: r.bold || undefined,
     italics: r.italic || undefined,
+    font: ACADEMIC_FONT,
+    size: ACADEMIC_FONT_SIZE,
     ...(r.break ? { break: 1 } : {}),
   }));
 }
 
 /**
- * Генерирует docx из HTML редактора (или из простых абзацев).
+ * Генерирует docx из HTML редактора (или из простых абзацев)
+ * с оформлением по требованиям к рефератам и курсовым работам.
  */
-export async function buildDocxFromHtml(html, title = 'Результат обработки') {
+export async function buildDocxFromHtml(html, title = 'Результат обработки', { watermark = false } = {}) {
   const blocks = parseEditorHtml(html);
   const children = [];
 
   for (const block of blocks) {
     const runs = toTextRuns(block.runs);
-    if (block.type === 'h2') {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: runs, spacing: { before: 240, after: 120 } }));
-    } else if (block.type === 'h3') {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: runs, spacing: { before: 200, after: 100 } }));
-    } else if (block.type === 'h4') {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_4, children: runs, spacing: { before: 160, after: 80 } }));
+    if (block.type === 'h2' || block.type === 'h3' || block.type === 'h4') {
+      const level = block.type === 'h2' ? HeadingLevel.HEADING_2 : block.type === 'h3' ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4;
+      children.push(new Paragraph({
+        heading: level,
+        children: runs,
+        alignment: AlignmentType.CENTER,
+        spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO, before: 240, after: 240 },
+        indent: { firstLine: 0 },
+      }));
     } else if (block.type === 'li' && block.listType === 'ol') {
       children.push(new Paragraph({
         children: runs,
         numbering: { reference: 'ordered-list', level: 0 },
-        spacing: { after: 80 },
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO, after: 0 },
       }));
     } else if (block.type === 'li') {
-      children.push(new Paragraph({ children: runs, bullet: { level: 0 }, spacing: { after: 80 } }));
+      children.push(new Paragraph({
+        children: runs,
+        bullet: { level: 0 },
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO, after: 0 },
+      }));
     } else if (block.type === 'quote') {
       children.push(new Paragraph({
         children: runs,
-        indent: { left: 480 },
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: FIRST_LINE_INDENT, firstLine: FIRST_LINE_INDENT },
         border: {
-          left: { style: BorderStyle.SINGLE, size: 12, color: 'FFD166', space: 8 },
+          left: { style: BorderStyle.SINGLE, size: 8, color: '999999', space: 8 },
         },
-        spacing: { after: 200 },
+        spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO, after: 120 },
       }));
     } else {
-      children.push(new Paragraph({ children: runs, spacing: { after: 200 }, alignment: AlignmentType.LEFT }));
+      children.push(new Paragraph({
+        children: runs,
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { firstLine: FIRST_LINE_INDENT },
+        spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO, after: 0 },
+      }));
     }
   }
 
   if (!children.length) {
-    children.push(new Paragraph({ children: [new TextRun('')] }));
+    children.push(new Paragraph({ children: [new TextRun({ text: '', font: ACADEMIC_FONT, size: ACADEMIC_FONT_SIZE })] }));
   }
 
   const doc = new Document({
@@ -149,8 +176,12 @@ export async function buildDocxFromHtml(html, title = 'Результат обр
     styles: {
       default: {
         document: {
-          run: { font: 'Golos Text', size: 24 },
+          run: { font: ACADEMIC_FONT, size: ACADEMIC_FONT_SIZE },
+          paragraph: { spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO } },
         },
+        heading2: { run: { font: ACADEMIC_FONT, size: ACADEMIC_FONT_SIZE, bold: true } },
+        heading3: { run: { font: ACADEMIC_FONT, size: ACADEMIC_FONT_SIZE, bold: true } },
+        heading4: { run: { font: ACADEMIC_FONT, size: ACADEMIC_FONT_SIZE, bold: true } },
       },
     },
     numbering: {
@@ -169,7 +200,34 @@ export async function buildDocxFromHtml(html, title = 'Результат обр
         },
       ],
     },
-    sections: [{ properties: {}, children }],
+    sections: [{
+      properties: {
+        page: { margin: PAGE_MARGINS },
+      },
+      footers: {
+        default: new Footer({
+          children: [
+            ...(watermark ? [new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [new TextRun({ text: 'Text-Forme · бесплатная версия', font: ACADEMIC_FONT, size: 20 })],
+            })] : []),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { line: LINE_SPACING, lineRule: LineRuleType.AUTO },
+              indent: { firstLine: 0 },
+              children: [
+                new TextRun({
+                  children: [PageNumber.CURRENT],
+                  font: ACADEMIC_FONT,
+                  size: ACADEMIC_FONT_SIZE,
+                }),
+              ],
+            }),
+          ],
+        }),
+      },
+      children,
+    }],
   });
 
   return Packer.toBuffer(doc);

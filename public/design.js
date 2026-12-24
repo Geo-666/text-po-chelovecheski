@@ -30,6 +30,20 @@ function setTheme(theme) {
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   }
+  applyThemeAssets(theme);
+}
+
+/* --------------------- Цвет темы под тему сайта --------------------- */
+
+const DARK_BG = '#0a1128';
+const LIGHT_BG = '#e9f0fb';
+
+// Фавикон всегда светлый (одинаковый для обеих тем), поэтому его не подменяем.
+// Обновляем только цвет системной панели/адресной строки. Та же логика — в theme-init.js.
+function applyThemeAssets(theme) {
+  const dark = theme !== 'light';
+  const meta = document.getElementById('theme-color-meta');
+  if (meta) meta.setAttribute('content', dark ? DARK_BG : LIGHT_BG);
 }
 
 document.documentElement.dataset.theme = readTheme();
@@ -375,7 +389,33 @@ function initTrail() {
   resize();
 }
 
+/* --------------------- Ссылка на профиль в шапке --------------------- */
+
+// На статических страницах (оплата, юридические документы) ссылка в шапке
+// «Войти в аккаунт» заменяется на «Профиль», если пользователь вошёл
+// и его профиль активен (не заблокирован).
+function initAccountLink() {
+  const link = document.getElementById('header-account');
+  if (!link || typeof fetch !== 'function') return;
+  fetch('/api/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const user = data && data.user;
+      if (!user || !user.id) return;
+      if (user.blocked || user.is_blocked || user.status === 'blocked') return;
+      link.setAttribute('href', '/#/profile');
+      link.textContent = 'Профиль';
+      // «Профиль» оформляется как обычный пункт меню («Тарифы и оплата»),
+      // без акцентной заливки кнопки входа.
+      link.classList.remove('btn-nav');
+    })
+    .catch(() => {
+      // нет связи с сервером — оставляем «Войти в аккаунт»
+    });
+}
+
 initNav();
+initAccountLink();
 initSnow();
 initTrail();
 setTheme(document.documentElement.dataset.theme || 'dark');

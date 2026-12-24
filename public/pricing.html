@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Text-Forme — редактор и стилист текста: переписывание в выбранном стиле, проверка фактов, экспорт DOCX. Тарифы и оплата доступа.">
+  <meta name="theme-color" content="#0a1128" id="theme-color-meta">
+  <title>Оплата и тарифы — Text-Forme</title>
+
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon/favicon-48x48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon/apple-touch-icon.png">
+
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/legal.css">
+  <script src="/pricing.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+
+  <!-- Зимняя сцена: только декоративные CSS-слои, как в приложении -->
+  <div id="winter-scene" class="winter-scene" aria-hidden="true">
+    <div class="scene-stars"></div>
+    <div class="scene-moon"></div>
+    <div class="scene-trees">
+      <span class="scene-tree" style="--x:5%;--w:86px;--h:180px;--o:.85"></span>
+      <span class="scene-tree" style="--x:15%;--w:54px;--h:112px;--o:.6"></span>
+      <span class="scene-tree" style="--x:24%;--w:38px;--h:80px;--o:.42"></span>
+      <span class="scene-tree" style="--x:80%;--w:96px;--h:200px;--o:.8"></span>
+      <span class="scene-tree" style="--x:91%;--w:58px;--h:124px;--o:.55"></span>
+    </div>
+    <div class="scene-hills scene-hills-back"></div>
+    <div class="scene-hills scene-hills-front"></div>
+  </div>
+
+  <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="trail-canvas" class="trail-canvas" aria-hidden="true"></canvas>
+
+  <header id="header" class="header">
+    <div class="header-inner">
+      <a class="logo" href="/" aria-label="Text-Forme — на главную">
+        <img class="logo-mark logo-mark-light" src="/assets/favicon/icon_base.png" alt="" width="512" height="512">
+        <img class="logo-mark logo-mark-dark" src="/assets/favicon/icon_base_dark.png" alt="" width="512" height="512">
+        <span class="logo-text">Text-Forme</span>
+      </a>
+      <div class="header-right">
+        <nav class="nav" id="nav" aria-label="Основная навигация">
+          <span class="nav-pill" aria-hidden="true"></span>
+          <span class="nav-item" style="--i:0"><a class="nav-link" href="/pricing.html" aria-current="page">Тарифы и оплата</a></span>
+          <span class="nav-item" style="--i:1"><a class="nav-link btn-nav" id="header-account" href="/#/auth">Войти в аккаунт</a></span>
+        </nav>
+        <button type="button" class="btn btn-icon btn-ghost theme-toggle" id="theme-toggle" aria-label="Переключить тему" title="Переключить тему">
+          <span class="icon-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span>
+          <span class="icon-moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+        </button>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Открыть меню" aria-expanded="false" aria-controls="nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main">
+    <div class="pricing">
+      <section class="hero" aria-labelledby="hero-title">
+        <span class="hero__eyebrow">Редактор и стилист текста</span>
+        <h1 id="hero-title">Тексты в выбранном стиле — платите за нужное количество</h1>
+        <p class="hero__lead">Text-Forme помогает переписать черновик и привести текст в порядок, сохранив смысл, факты, имена и цифры. Один текст можно обработать в любом из четырёх стилей. Выберите тариф, оставьте заявку — и пришлём на указанный e-mail ссылку на оплату.</p>
+
+        <div class="alert" id="limit-alert" role="status" hidden>
+          Рекомендуем приобрести платную версию. В бесплатной версии доступен 1 текст до 5 000 знаков с водяным знаком в DOCX.
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="plans-title">
+        <h2 id="plans-title">Тарифы</h2>
+        <p class="section__lead">Оплата один раз, без автопродления и скрытых списаний. Цена за текст уменьшается с объёмом тарифа. После заявки пришлём на указанный e-mail ссылку на оплату и данные для доступа.</p>
+
+        <div class="plans">
+          <article class="plan" aria-labelledby="plan-single">
+            <h3 class="plan__name" id="plan-single">Разовый</h3>
+            <p class="plan__desc">1 текст — обработайте в любом из четырёх стилей в течение 30 дней. После первой генерации новые оригиналы недоступны.</p>
+            <p class="plan__price">
+              <span class="plan__amount">1 290 ₽</span>
+              <span class="plan__per">/ 1 текст</span>
+            </p>
+            <ul class="plan__list">
+              <li>1 текст, каждый — в любом из четырёх стилей</li>
+              <li>Без водяного знака в DOCX</li>
+              <li>До 50 000 знаков на вход</li>
+              <li>История обработок на 10 дней</li>
+              <li>Проверка фактов, имён и цифр</li>
+              <li>Экспорт результата в DOCX</li>
+            </ul>
+            <div class="plan__action">
+              <a class="btn btn-primary" href="#pay" data-plan="single">Оформить</a>
+              <p class="plan__legal">Нажимая кнопку, вы принимаете условия <a href="/offer.html" target="_blank" rel="noopener">Публичной оферты</a>.</p>
+            </div>
+          </article>
+
+          <article class="plan plan--featured" aria-labelledby="plan-session">
+            <span class="plan__badge">Популярный выбор</span>
+            <h3 class="plan__name" id="plan-session">Сессия</h3>
+            <p class="plan__desc">5 текстов на 30 дней — для сессии, курсовой или статей. 998 ₽ за текст: на 22,6% дешевле разового.</p>
+            <p class="plan__price">
+              <span class="plan__amount">4 990 ₽</span>
+              <span class="plan__per">/ 5 текстов · 30 дней</span>
+            </p>
+            <ul class="plan__list">
+              <li>5 текстов, каждый — в любом из четырёх стилей</li>
+              <li>Без водяного знака в DOCX</li>
+              <li>До 50 000 знаков на вход</li>
+              <li>История обработок на 10 дней</li>
+              <li>Проверка фактов, имён и цифр</li>
+              <li>Экспорт результата в DOCX</li>
+            </ul>
+            <div class="plan__action">
+              <a class="btn btn-primary" href="#pay" data-plan="session">Оформить</a>
+              <p class="plan__legal">Нажимая кнопку, вы принимаете условия <a href="/offer.html" target="_blank" rel="noopener">Публичной оферты</a>.</p>
+            </div>
+          </article>
+
+          <article class="plan" aria-labelledby="plan-term">
+            <h3 class="plan__name" id="plan-term">Семестр</h3>
+            <p class="plan__desc">10 текстов на 4 месяца — выгоднее, чем платить за месяц: 2 «Сессии» стоят 9 980 ₽, а этот тариф — 8 990 ₽.</p>
+            <p class="plan__price">
+              <span class="plan__amount">8 990 ₽</span>
+              <span class="plan__per">/ 10 текстов · 4 месяца</span>
+            </p>
+            <p class="plan__monthly">899 ₽ за текст · экономия 990 ₽</p>
+            <ul class="plan__list">
+              <li>10 текстов, каждый — в любом из четырёх стилей</li>
+              <li>Без водяного знака в DOCX</li>
+              <li>До 50 000 знаков на вход</li>
+              <li>История обработок на 10 дней</li>
+              <li>Проверка фактов, имён и цифр</li>
+              <li>Экспорт результата в DOCX</li>
+            </ul>
+            <div class="plan__action">
+              <a class="btn btn-primary" href="#pay" data-plan="term">Оформить</a>
+              <p class="plan__legal">Нажимая кнопку, вы принимаете условия <a href="/offer.html" target="_blank" rel="noopener">Публичной оферты</a>.</p>
+            </div>
+          </article>
+
+          <article class="plan" aria-labelledby="plan-halfyear">
+            <h3 class="plan__name" id="plan-halfyear">Полгода</h3>
+            <p class="plan__desc">15 текстов на 6 месяцев — для диплома, диссертации и научных статей. 3 «Сессии» стоят 14 970 ₽, а этот тариф — 11 990 ₽.</p>
+            <p class="plan__price">
+              <span class="plan__amount">11 990 ₽</span>
+              <span class="plan__per">/ 15 текстов · 6 месяцев</span>
+            </p>
+            <p class="plan__monthly">799 ₽ за текст · экономия 2 980 ₽</p>
+            <ul class="plan__list">
+              <li>15 текстов, каждый — в любом из четырёх стилей</li>
+              <li>Без водяного знака в DOCX</li>
+              <li>До 50 000 знаков на вход</li>
+              <li>История обработок на 10 дней</li>
+              <li>Проверка фактов, имён и цифр</li>
+              <li>Экспорт результата в DOCX</li>
+            </ul>
+            <div class="plan__action">
+              <a class="btn btn-primary" href="#pay" data-plan="halfyear">Оформить</a>
+              <p class="plan__legal">Нажимая кнопку, вы принимаете условия <a href="/offer.html" target="_blank" rel="noopener">Публичной оферты</a>.</p>
+            </div>
+          </article>
+        </div>
+
+        <p class="disclaimer">Сервис помогает создать черновик и оформить текст. Итоговую работу дорабатывайте и проверяйте самостоятельно.</p>
+
+        <div class="free-plan">
+          <h3>Бесплатно — попробовать</h3>
+          <ul>
+            <li>1 текст до 5 000 знаков</li>
+            <li>Все четыре стиля: естественный, простой, тёплый, деловой</li>
+            <li>DOCX с водяным знаком «Text-Forme · бесплатная версия»</li>
+            <li>История обработок на 10 дней</li>
+          </ul>
+          <p>Бесплатная версия — чтобы понять, как работает сервис. В платных тарифах: без водяного знака, вход до 50 000 знаков и история на 10 дней.</p>
+        </div>
+
+        <div class="trust">
+          <span class="trust__icon" aria-hidden="true">✓</span>
+          <p><strong>Ваши данные под защитой</strong>Ваши тексты и загруженные файлы не публикуются и не передаются третьим лицам.</p>
+        </div>
+      </section>
+
+      <section class="pay" id="pay" aria-labelledby="pay-title">
+        <h2 id="pay-title">Оформление доступа</h2>
+        <p class="pay__lead">Оставьте заявку: укажите e-mail для ссылки на оплату и чека, имя и удобный способ оплаты. Мы пришлём ссылку на защищённую страницу платёжного провайдера на указанный e-mail. Данные банковской карты на этой странице не запрашиваются.</p>
+
+        <form id="pay-form" novalidate>
+          <div class="pay__grid">
+            <div class="field">
+              <label for="pay-email">E-mail <span aria-hidden="true">*</span></label>
+              <input class="input" id="pay-email" name="email" type="email" autocomplete="email" placeholder="student@example.com" required>
+              <span class="field__hint">На этот адрес придут ссылка на оплату, электронный чек и данные для доступа. <a href="/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a>.</span>
+            </div>
+
+            <div class="field">
+              <label for="pay-name">Имя</label>
+              <input class="input" id="pay-name" name="name" type="text" autocomplete="name" placeholder="Как к вам обращаться">
+            </div>
+
+            <div class="field">
+              <label for="pay-plan">Тариф</label>
+              <select class="input" id="pay-plan" name="plan">
+                <option value="single">Разовый — 1 290 ₽, 1 текст, 30 дней</option>
+                <option value="session" selected>Сессия — 4 990 ₽, 5 текстов, 30 дней</option>
+                <option value="term">Семестр — 8 990 ₽, 10 текстов, 4 месяца</option>
+                <option value="halfyear">Полгода — 11 990 ₽, 15 текстов, 6 месяцев</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <fieldset class="pay-methods">
+                <legend>Способ оплаты</legend>
+                <label class="pay-method">
+                  <input type="radio" name="method" value="card" checked>
+                  <span>Карта</span>
+                </label>
+                <label class="pay-method">
+                  <input type="radio" name="method" value="sbp">
+                  <span>СБП</span>
+                </label>
+                <label class="pay-method">
+                  <input type="radio" name="method" value="yoomoney">
+                  <span>ЮMoney</span>
+                </label>
+              </fieldset>
+            </div>
+
+            <div class="field field--wide">
+              <p class="pay__legal">Отправляя данные, вы подтверждаете ознакомление с <a href="/privacy.html" target="_blank" rel="noopener">Политикой конфиденциальности</a>.</p>
+            </div>
+          </div>
+
+          <div class="pay__divider" role="presentation"></div>
+
+          <label class="checkbox-row" for="pay-consent">
+            <input type="checkbox" id="pay-consent" name="consent" required>
+            <span>Я даю согласие на обработку персональных данных в соответствии с <a href="/consent.html" target="_blank" rel="noopener">текстом согласия</a>.</span>
+          </label>
+
+          <p class="pay__legal">Нажимая кнопку, вы принимаете условия <a href="/offer.html" target="_blank" rel="noopener">Публичной оферты</a>.</p>
+
+          <div class="pay__notes">
+            <p>Ссылка на оплату и электронный чек придут на указанный e-mail.</p>
+            <p>Сервис предназначен для лиц старше 18 лет.</p>
+          </div>
+
+          <div class="pay__seller">
+            <p class="pay__seller-title">Продавец (исполнитель)</p>
+            <p class="requisites">
+              ИП [Фамилия Имя Отчество]<br>
+              ИНН: [укажите ИНН] · ОГРНИП: [укажите ОГРНИП]<br>
+              <a href="mailto:hello@textforme.example">hello@textforme.example</a>
+            </p>
+            <p class="pay__seller-links">
+              <a href="/offer.html#refund">Порядок и сроки возврата</a>
+              <span aria-hidden="true">·</span>
+              <a href="/offer.html">Условия оказания услуг</a>
+            </p>
+            <p class="pay__seller-note">Результат обработки текста передаётся в момент её выполнения и является оказанной услугой. Порядок возврата — в разделе 7 <a href="/offer.html">Публичной оферты</a>.</p>
+          </div>
+
+          <div class="pay__submit">
+            <button type="submit" class="btn btn-primary" id="pay-submit" disabled>Отправить заявку</button>
+            <p class="pay__error" id="pay-error" role="alert">Отметьте согласие на обработку персональных данных</p>
+          </div>
+
+          <div class="pay__result" id="pay-result" role="status" hidden></div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div>
+          <h3>Реквизиты исполнителя</h3>
+          <p class="requisites">
+            <strong>Исполнитель:</strong> ИП [Фамилия Имя Отчество]<br>
+            <strong>ИНН:</strong> [укажите ИНН]<br>
+            <strong>ОГРНИП:</strong> [укажите ОГРНИП]<br>
+            <strong>E-mail для обращений:</strong> <a href="mailto:hello@textforme.example">hello@textforme.example</a>
+          </p>
+        </div>
+        <div>
+          <h3>Документы</h3>
+          <nav class="footer-links" aria-label="Правовые документы">
+            <a href="/offer.html">Публичная оферта</a>
+            <a href="/consent.html">Согласие на обработку персональных данных</a>
+            <a href="/privacy.html">Политика конфиденциальности</a>
+          </nav>
+        </div>
+      </div>
+      <p class="footer-copy">© 2026 Text-Forme. Сервис помогает создать черновик и оформить текст. Итоговую работу дорабатывайте и проверяйте самостоятельно.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="/design.js"></script>
+</body>
+</html>

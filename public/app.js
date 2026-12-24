@@ -1,7 +1,6 @@
 /* «Текст по-человечески» — SPA без сборки */
 
-const MAX_TEXT_CHARS = 10000;
-const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_TEXT_CHARS = 5000;
 const STYLES = [
   { id: 'natural', label: 'Естественный', desc: 'Живая речь без канцелярита' },
   { id: 'simple', label: 'Простой', desc: 'Короткие понятные предложения' },
@@ -35,6 +34,7 @@ const ICONS = {
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.4 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.4 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/>',
+  chevronDown: '<polyline points="6 9 12 15 18 9"/>',
 };
 
 const state = {
@@ -94,7 +94,7 @@ function toast(message) {
   setTimeout(() => el.remove(), 3000);
 }
 
-function modalConfirm({ title, text, confirmLabel = 'Подтвердить', cancelLabel = 'Отмена', danger = false }) {
+function modalConfirm({ title, text, confirmLabel = 'Подтвердить', cancelLabel = 'Отмена', danger = false, single = false }) {
   return new Promise((resolve) => {
     const root = document.getElementById('modal-root');
     root.innerHTML = `
@@ -103,7 +103,7 @@ function modalConfirm({ title, text, confirmLabel = 'Подтвердить', ca
           <h2 id="modal-title">${esc(title)}</h2>
           <p>${esc(text)}</p>
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" data-action="cancel">${esc(cancelLabel)}</button>
+            ${single ? '' : `<button type="button" class="btn btn-secondary" data-action="cancel">${esc(cancelLabel)}</button>`}
             <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-action="confirm">${esc(confirmLabel)}</button>
           </div>
         </div>
@@ -117,11 +117,29 @@ function modalConfirm({ title, text, confirmLabel = 'Подтвердить', ca
     const onKey = (e) => { if (e.key === 'Escape') finish(false); };
     document.addEventListener('keydown', onKey);
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) finish(false); });
-    root.querySelector('[data-action="cancel"]').addEventListener('click', () => finish(false));
+    const cancelBtn = root.querySelector('[data-action="cancel"]');
+    if (cancelBtn) cancelBtn.addEventListener('click', () => finish(false));
     const confirmBtn = root.querySelector('[data-action="confirm"]');
     confirmBtn.addEventListener('click', () => finish(true));
-    root.querySelector('[data-action="cancel"]').focus();
+    (cancelBtn || confirmBtn).focus();
   });
+}
+
+/** Сообщение о лимите бесплатной версии (одна кнопка ОК). */
+function showLimitModal() {
+  return modalConfirm({
+    title: 'Рекомендуем приобрести платную версию.',
+    text: 'В бесплатной версии доступно 5 обработок текста.',
+    confirmLabel: 'ОК',
+    single: true,
+  });
+}
+
+/** Переход на страницу выбора тарифа и оплаты. */
+function goToPricing(email = '') {
+  const params = new URLSearchParams({ reason: 'limit' });
+  if (email) params.set('email', email);
+  window.location.href = `/pricing.html?${params.toString()}`;
 }
 
 async function api(path, options = {}) {
@@ -215,14 +233,20 @@ function renderHeader() {
   const items = state.user
     ? [link('#/home', 'Новый текст', 'home', 'nav-new'),
        link('#/history', 'История', 'history'),
-       link('#/profile', 'Профиль', 'profile')]
-    : ['<a class="nav-link btn-nav" href="#/auth">Войти</a>'];
+       link('#/profile', 'Профиль', 'profile'),
+       '<a class="nav-link" href="/pricing.html">Тарифы и оплата</a>']
+    : ['<a class="nav-link" href="/pricing.html">Тарифы и оплата</a>',
+       '<a class="nav-link btn-nav" href="#/auth">Войти</a>'];
   const nav = items
     .map((item, i) => `<span class="nav-item" style="--i:${i}">${item}</span>`)
     .join('');
   header.innerHTML = `
     <div class="header-inner">
-      <a class="logo" href="${state.user ? '#/home' : '#/auth'}" aria-label="Текст по-человечески — на главную"><span class="logo-mark" aria-hidden="true">Т</span><span class="logo-text">Текст по-человечески</span></a>
+      <a class="logo" href="${state.user ? '#/home' : '#/auth'}" aria-label="Текст по-человечески — на главную">
+        <img class="logo-mark logo-mark-light" src="/assets/favicon/icon_base.png" alt="" width="512" height="512">
+        <img class="logo-mark logo-mark-dark" src="/assets/favicon/icon_base_dark.png" alt="" width="512" height="512">
+        <span class="logo-text">Текст по-человечески</span>
+      </a>
       <div class="header-right">
         <nav class="nav" id="nav" aria-label="Основная навигация">
           <span class="nav-pill" aria-hidden="true"></span>
@@ -260,9 +284,15 @@ function renderFooter(path) {
 
 function serviceScreen({ image, title, text, actions = [] }) {
   const main = document.getElementById('main');
+  const imageHtml = !image
+    ? ''
+    : typeof image === 'string'
+      ? `<img src="${image}" alt="">`
+      : `<img class="theme-img theme-img-dark" src="${image.dark}" alt="">
+         <img class="theme-img theme-img-light" src="${image.light}" alt="">`;
   main.innerHTML = `
     <section class="service">
-      ${image ? `<img src="${image}" alt="">` : ''}
+      ${imageHtml}
       <h1>${esc(title)}</h1>
       <p>${esc(text)}</p>
       <div class="actions-row" style="justify-content:center">${actions.map((a) => `
@@ -273,7 +303,10 @@ function serviceScreen({ image, title, text, actions = [] }) {
 
 function renderAuthRequired(message = 'Войдите или зарегистрируйтесь, чтобы пользоваться сервисом.') {
   serviceScreen({
-    image: '/assets/illustrations/auth.svg',
+    image: {
+      dark: '/assets/illustrations/auth-dark.png',
+      light: '/assets/illustrations/auth-light.png',
+    },
     title: 'Требуется вход',
     text: message,
     actions: [
@@ -304,6 +337,9 @@ function renderNotFound() {
 
 function renderHome() {
   const main = document.getElementById('main');
+  const maxTextChars = state.stats?.maxTextChars || MAX_TEXT_CHARS;
+  // Обновляем историю пользователя.
+  if (state.user) fetchHistory(true);
   const styleCards = STYLES.map((s) => `
     <button type="button" class="style-card" role="radio" aria-checked="${state.selectedStyle === s.id}"
       data-style="${s.id}" tabindex="${state.selectedStyle === s.id ? '0' : '-1'}">
@@ -325,7 +361,7 @@ function renderHome() {
             <label class="field-label" for="source-text">Ваш текст</label>
             <textarea id="source-text" class="textarea" placeholder="Вставьте сюда текст…" aria-describedby="char-counter">${esc(state.homeText)}</textarea>
             <div class="field-meta">
-              <span id="char-counter" class="counter">0 / ${MAX_TEXT_CHARS.toLocaleString('ru-RU')}</span>
+              <span id="char-counter" class="counter">0 / ${maxTextChars.toLocaleString('ru-RU')}</span>
               <span class="hint">Языки: русский, английский, французский, испанский, португальский</span>
             </div>
             <div id="form-error" class="field-error" role="alert" ${state.homeError ? '' : 'hidden'}>
@@ -337,7 +373,7 @@ function renderHome() {
             <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Загрузить документ docx или pdf">
               ${icon('upload')}
               <span class="dropzone-title">Перетащите docx или pdf сюда или нажмите, чтобы выбрать</span>
-              <span class="hint">docx или pdf · до 1 MB</span>
+              <span class="hint">docx или pdf</span>
             </div>
             <input type="file" id="file-input" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             <div id="file-info"></div>
@@ -353,11 +389,12 @@ function renderHome() {
           <div class="stack-sm">
             <button type="button" id="process-btn" class="btn btn-primary btn-lg">Изменить текст</button>
             <div id="progress-wrap" class="progress" hidden><div class="progress-bar"></div></div>
-            <p class="hint center">Обработка занимает до 60 секунд. Языки: русский, английский, французский, испанский, португальский. Текст хранится 10 дней. Ограничения бесплатной версии: 10 000 знаков.</p>
+            <p class="hint center">Обработка занимает до 60 секунд. Языки: русский, английский, французский, испанский, португальский. Текст хранится 10 дней. Ограничение бесплатной версии: 5 000 знаков.</p>
           </div>
         </div>
         <aside class="home-aside" aria-hidden="true">
-          <img src="/assets/illustrations/hero-writing.svg" alt="">
+          <img class="theme-img theme-img-dark" src="/assets/illustrations/hero-dark.png" alt="" width="420" height="420">
+          <img class="theme-img theme-img-light" src="/assets/illustrations/hero-light.png" alt="" width="420" height="420">
         </aside>
       </div>
     </section>`;
@@ -387,12 +424,12 @@ function renderHome() {
     const text = textarea.value;
     state.homeText = text;
     const len = charCount(text);
-    counter.textContent = `${len.toLocaleString('ru-RU')} / ${MAX_TEXT_CHARS.toLocaleString('ru-RU')}`;
-    counter.classList.toggle('warn', len >= MAX_TEXT_CHARS * 0.9 && len <= MAX_TEXT_CHARS);
-    counter.classList.toggle('over', len > MAX_TEXT_CHARS);
-    const tooLong = len > MAX_TEXT_CHARS;
+    counter.textContent = `${len.toLocaleString('ru-RU')} / ${maxTextChars.toLocaleString('ru-RU')}`;
+    counter.classList.toggle('warn', len >= maxTextChars * 0.9 && len <= maxTextChars);
+    counter.classList.toggle('over', len > maxTextChars);
+    const tooLong = len > maxTextChars;
     if (tooLong) {
-      showFormError(`Текст содержит ${len.toLocaleString('ru-RU')} знаков. Сократите его до ${MAX_TEXT_CHARS.toLocaleString('ru-RU')} знаков.`);
+      showFormError(`Текст содержит ${len.toLocaleString('ru-RU')} знаков. Сократите его до ${maxTextChars.toLocaleString('ru-RU')} знаков.`);
     } else if (state.homeError && state.homeError.startsWith('Текст содержит')) {
       showFormError(null);
     }
@@ -470,10 +507,6 @@ function renderHome() {
       showFormError('Поддерживаются только файлы docx и pdf');
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-      showFormError('Файл больше 1 MB. Выберите файл меньше 1 MB.');
-      return;
-    }
     showFormError(null);
     dropzone.classList.add('busy');
     dropzone.querySelector('.dropzone-title').textContent = 'Читаем документ…';
@@ -547,6 +580,7 @@ function renderHome() {
         body: { text, style: state.selectedStyle },
       });
       saveCurrent(data.job);
+      if (state.stats && typeof data.originals === 'number') state.stats.originals = data.originals;
       state.loading = false;
       state.homeText = '';
       state.homeFile = null;
@@ -555,6 +589,20 @@ function renderHome() {
       location.hash = target;
     } catch (err) {
       state.loading = false;
+      if (err.code === 'FREE_LIMIT_REACHED') {
+        // Лимит бесплатной версии: сообщение с одной кнопкой ОК, очистка и переход к тарифам.
+        const goPay = await showLimitModal();
+        state.homeText = '';
+        state.homeFile = null;
+        state.selectedStyle = 'natural';
+        textarea.value = '';
+        renderFileChip();
+        selectStyle(state.selectedStyle);
+        updateUi();
+        showFormError(null);
+        if (goPay) goToPricing(state.user?.email || '');
+        return;
+      }
       const validationCodes = ['TEXT_TOO_LONG', 'NOT_RUSSIAN', 'EMPTY_TEXT', 'INVALID_STYLE'];
       if (validationCodes.includes(err.code)) {
         showFormError(err.message);
@@ -722,7 +770,7 @@ async function renderResult(param) {
       </article>
 
       <div class="actions-row">
-        <button type="button" class="btn btn-primary" id="download-btn">${icon('download')}Скачать docx</button>
+        <button type="button" class="btn btn-secondary" id="download-btn">${icon('download')}Скачать docx</button>
         <button type="button" class="btn btn-secondary" id="copy-btn">${icon('copy')}Копировать</button>
         <button type="button" class="btn btn-ghost" id="editor-btn">${icon('edit')}В редакторе</button>
         <button type="button" class="btn btn-ghost" id="compare-btn">${icon('columns')}Сравнить с оригиналом</button>
@@ -750,6 +798,14 @@ async function renderCompare(param) {
   const main = document.getElementById('main');
   const key = job.id ?? 'local';
   const list = (job.discrepancies || []).slice(0, 8).map((d) => esc(d.value)).join(', ');
+  const variants = Array.isArray(job.variants) ? job.variants : [];
+  // Уже сформированные стили этого оригинала (кроме текущего) — для
+  // переключения без новой генерации.
+  const otherVariants = variants.filter((v) => v.id && v.style !== job.style);
+  // Подменю: все стили, кроме текущего. Уже сгенерированные стили
+  // переключают окно сравнения без повторной генерации.
+  const remainingStyles = STYLES.filter((s) => s.id !== job.style);
+  const canSwitchStyle = Boolean(state.user && job.originalText && remainingStyles.length);
   main.innerHTML = `
     <section class="page">
       <div class="page-head">
@@ -778,19 +834,37 @@ async function renderCompare(param) {
             <h2>Оригинал</h2>
             <span class="badge">${charCount(job.originalText).toLocaleString('ru-RU')} знаков</span>
           </div>
-          <div class="original-text">${esc(job.originalText)}</div>
+          <div class="original-text" aria-readonly="true">${esc(job.originalText)}</div>
         </div>
         <div class="compare-col result">
           <div class="compare-col-head">
             <h2>Результат</h2>
-            <span class="badge">${esc(job.styleLabel)}</span>
+            ${otherVariants.length ? `
+              <div class="style-badge" id="result-style">
+                <button type="button" class="badge style-badge-btn" id="result-style-btn" aria-expanded="false" aria-haspopup="true" title="Выбрать сформированный стиль">
+                  ${esc(job.styleLabel)}${icon('chevronDown', 'style-badge-caret')}
+                </button>
+                <div class="style-menu style-badge-menu" id="result-style-menu" role="menu" aria-label="Сформированные стили" hidden>
+                  ${otherVariants.map((v) => `
+                    <button type="button" class="style-menu-item" role="menuitem" data-variant-id="${v.id}">${esc(v.styleLabel)}</button>`).join('')}
+                </div>
+              </div>` : `
+              <span class="badge">${esc(job.styleLabel)}</span>`}
           </div>
           <div class="result-text">${job.resultHtml}</div>
         </div>
       </div>
 
       <div class="actions-row">
-        <a class="btn btn-primary" href="#/editor/${key}">${icon('edit')}В редактор</a>
+        ${canSwitchStyle ? `
+          <div class="style-switch" id="style-switch">
+            <button type="button" class="btn btn-secondary" id="style-switch-btn" aria-expanded="false" aria-haspopup="true">${icon('refresh')}Поменять стиль</button>
+            <div class="style-menu" id="style-menu" role="menu" aria-label="Выбрать стиль" hidden>
+              ${remainingStyles.map((s) => `
+                <button type="button" class="style-menu-item" role="menuitem" data-style="${s.id}">${esc(s.label)}</button>`).join('')}
+            </div>
+          </div>` : ''}
+        <a class="btn btn-secondary" href="#/editor/${key}">${icon('edit')}В редактор</a>
         <a class="btn btn-ghost" href="#/result/${key}">${icon('arrowLeft')}Назад к результату</a>
       </div>
     </section>`;
@@ -801,6 +875,118 @@ async function renderCompare(param) {
       main.querySelectorAll('.compare-tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
       grid.classList.toggle('mode-original', tab.dataset.mode === 'original');
       grid.classList.toggle('mode-result', tab.dataset.mode === 'result');
+    });
+  });
+
+  // Бейдж стиля в колонке «Результат»: клик открывает уже сформированные
+  // стили этого оригинала и переключает сравнение без новой генерации.
+  const badgeRoot = document.getElementById('result-style');
+  if (badgeRoot) {
+    const badgeBtn = document.getElementById('result-style-btn');
+    const badgeMenu = document.getElementById('result-style-menu');
+    const closeBadgeMenu = () => {
+      badgeBtn.setAttribute('aria-expanded', 'false');
+      badgeMenu.hidden = true;
+      badgeMenu.classList.remove('style-menu--up');
+      document.removeEventListener('click', onBadgeDocClick);
+    };
+    const onBadgeDocClick = (e) => {
+      if (!e.target.closest('#result-style')) closeBadgeMenu();
+    };
+    badgeBtn.addEventListener('click', () => {
+      if (!badgeMenu.hidden) { closeBadgeMenu(); return; }
+      badgeBtn.setAttribute('aria-expanded', 'true');
+      badgeMenu.hidden = false;
+      const rect = badgeBtn.getBoundingClientRect();
+      const menuHeight = badgeMenu.offsetHeight;
+      const fitsBelow = rect.bottom + 8 + menuHeight <= window.innerHeight;
+      badgeMenu.classList.toggle('style-menu--up', !fitsBelow && rect.top - 8 - menuHeight > 0);
+      document.addEventListener('click', onBadgeDocClick);
+    });
+    badgeMenu.querySelectorAll('.style-menu-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.variantId;
+        closeBadgeMenu();
+        if (id) go(`#/compare/${id}`);
+      });
+    });
+  }
+
+  const switchRoot = document.getElementById('style-switch');
+  if (!switchRoot) return;
+  const switchBtn = document.getElementById('style-switch-btn');
+  const switchMenu = document.getElementById('style-menu');
+  const closeMenu = () => {
+    switchBtn.setAttribute('aria-expanded', 'false');
+    switchMenu.hidden = true;
+    document.removeEventListener('click', onDocClick);
+  };
+  const onDocClick = (e) => {
+    if (!e.target.closest('#style-switch')) closeMenu();
+  };
+  const openMenu = () => {
+    switchBtn.setAttribute('aria-expanded', 'true');
+    switchMenu.hidden = false;
+    // Кнопка стоит внизу страницы: если под меню не хватает места,
+    // раскрываем его вверх, чтобы оно не уходило за край экрана.
+    const rect = switchBtn.getBoundingClientRect();
+    const menuHeight = switchMenu.offsetHeight;
+    const fitsBelow = rect.bottom + 8 + menuHeight <= window.innerHeight;
+    switchMenu.classList.toggle('style-menu--up', !fitsBelow && rect.top - 8 - menuHeight > 0);
+    document.addEventListener('click', onDocClick);
+  };
+  switchBtn.addEventListener('click', () => {
+    if (switchMenu.hidden) openMenu();
+    else closeMenu();
+  });
+
+  const resetSwitchUi = () => {
+    delete switchRoot.dataset.busy;
+    switchBtn.disabled = false;
+    switchBtn.innerHTML = `${icon('refresh')}Поменять стиль`;
+  };
+
+  const switchStyle = async (styleId) => {
+    if (!styleId || styleId === job.style) return;
+    // Стиль уже сгенерирован для этого оригинала — просто переключаем окно.
+    const existing = variants.find((v) => v.style === styleId && v.id);
+    if (existing) {
+      go(`#/compare/${existing.id}`);
+      return;
+    }
+    switchRoot.dataset.busy = '1';
+    switchBtn.disabled = true;
+    switchBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span>Меняем стиль…`;
+    try {
+      const data = await api('/api/process', {
+        method: 'POST',
+        body: { text: job.originalText, style: styleId },
+      });
+      if (state.stats && typeof data.originals === 'number') state.stats.originals = data.originals;
+      saveCurrent(data.job);
+      const target = data.job.id ? `#/compare/${data.job.id}` : '#/compare/local';
+      go(target);
+    } catch (err) {
+      if (err.code === 'FREE_LIMIT_REACHED') {
+        const goPay = await showLimitModal();
+        if (goPay) goToPricing(state.user?.email || '');
+        else resetSwitchUi();
+        return;
+      }
+      if (err.code === 'AUTH_REQUIRED') {
+        renderAuthRequired('Войдите, чтобы сменить стиль.');
+        return;
+      }
+      toast(err.message || 'Не удалось сменить стиль');
+      resetSwitchUi();
+    }
+  };
+
+  switchMenu.querySelectorAll('.style-menu-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (switchRoot.dataset.busy === '1') return;
+      closeMenu();
+      switchStyle(btn.dataset.style);
     });
   });
 }
@@ -841,7 +1027,8 @@ async function renderEditor(param) {
         aria-label="Текст результата" data-placeholder="Введите текст…">${job.resultHtml}</div>
 
       <div class="actions-row actions-col-mobile">
-        <button type="button" class="btn btn-primary" id="save-btn">${icon('check')}Сохранить изменения</button>
+        <button type="button" class="btn btn-secondary" id="save-btn">${icon('check')}Сохранить изменения</button>
+        <button type="button" class="btn btn-secondary" id="preview-btn">${icon('eye')}Предпросмотр</button>
         <button type="button" class="btn btn-secondary" id="download-btn">${icon('download')}Скачать docx</button>
         <a class="btn btn-ghost" href="#/result/${key}">${icon('arrowLeft')}Назад</a>
       </div>
@@ -896,6 +1083,54 @@ async function renderEditor(param) {
 
   document.getElementById('download-btn').addEventListener('click', () => {
     downloadDocx(job, area.innerHTML);
+  });
+
+  document.getElementById('preview-btn').addEventListener('click', () => {
+    if (!area.innerText.trim()) {
+      toast('Текст не может быть пустым');
+      return;
+    }
+    openPreview(area.innerHTML, () => downloadDocx(job, area.innerHTML));
+  });
+}
+
+/** Модальное окно предпросмотра документа в академическом оформлении. */
+async function openPreview(html, onDownload) {
+  const root = document.getElementById('modal-root');
+  let data;
+  try {
+    data = await api('/api/preview', { method: 'POST', body: { html } });
+  } catch (err) {
+    toast(err.message || 'Не удалось построить предпросмотр');
+    return;
+  }
+  root.innerHTML = `
+    <div class="modal-backdrop preview-backdrop" role="presentation">
+      <div class="modal preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+        <div class="preview-head">
+          <h2 id="preview-title">Предпросмотр документа</h2>
+          <button type="button" class="tool-btn" data-action="close" aria-label="Закрыть">${icon('x')}</button>
+        </div>
+        <p class="preview-hint">Оформление по требованиям к рефератам и курсовым работам: Times New Roman 14 пт, полуторный интервал, абзацный отступ 1,25 см, поля 30/15/20/20 мм, нумерация страниц внизу по центру.</p>
+        <div class="preview-scroll">${data.html}</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-action="download">${icon('download')}Скачать docx</button>
+          <button type="button" class="btn btn-ghost" data-action="close">Закрыть</button>
+        </div>
+      </div>
+    </div>`;
+  const backdrop = root.querySelector('.preview-backdrop');
+  const close = () => {
+    root.innerHTML = '';
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  root.querySelectorAll('[data-action="close"]').forEach((btn) => btn.addEventListener('click', close));
+  root.querySelector('[data-action="download"]').addEventListener('click', () => {
+    close();
+    onDownload();
   });
 }
 
@@ -978,7 +1213,8 @@ async function renderHistory() {
   } else if (!items.length) {
     content = `
       <div class="card empty-state">
-        <img src="/assets/illustrations/empty-history.svg" alt="">
+        <img class="theme-img theme-img-dark" src="/assets/illustrations/auth-dark.png" alt="" width="400" height="400">
+        <img class="theme-img theme-img-light" src="/assets/illustrations/auth-light.png" alt="" width="400" height="400">
         <h2>Пока пусто</h2>
         <p>Обработайте первый текст — он появится здесь. Записи автоматически удаляются через 10 дней.</p>
         <a class="btn btn-primary" href="#/home">${icon('plus')}Новый текст</a>
@@ -991,12 +1227,16 @@ async function renderHistory() {
 
   main.innerHTML = `
     <section class="page page-narrow">
-      <div class="row-between">
-        <div class="stack-sm">
-          <h1>История</h1>
-          <p class="hint">Записи автоматически удаляются через 10 дней.</p>
+      <div class="history-head">
+        <div class="row-between">
+          <div class="stack-sm">
+            <h1>История</h1>
+            <p class="hint">Записи автоматически удаляются через 10 дней.</p>
+          </div>
+          <a class="btn btn-primary btn-sm" href="#/home">${icon('plus')}Новый текст</a>
         </div>
-        <a class="btn btn-primary btn-sm" href="#/home">${icon('plus')}Новый текст</a>
+        <img class="theme-img theme-img-dark history-logo" src="/assets/illustrations/auth-dark.png" alt="" width="400" height="400">
+        <img class="theme-img theme-img-light history-logo" src="/assets/illustrations/auth-light.png" alt="" width="400" height="400">
       </div>
       ${content}
     </section>`;
@@ -1110,7 +1350,8 @@ function renderAuth() {
   main.innerHTML = `
     <section class="auth-wrap">
       <div class="auth-illustration" aria-hidden="true">
-        <img src="/assets/illustrations/auth.svg" alt="">
+        <img class="theme-img theme-img-dark" src="/assets/illustrations/auth-dark.png" alt="" width="400" height="400">
+        <img class="theme-img theme-img-light" src="/assets/illustrations/auth-light.png" alt="" width="400" height="400">
         <p class="lead" style="text-align:center;margin-top:16px">Сервис доступен по регистрации. История обработок сохраняется в аккаунте и автоматически удаляется через 10 дней.</p>
       </div>
       <div class="card auth-card">
@@ -1144,6 +1385,7 @@ function renderAuth() {
           <div id="auth-error" class="field-error" role="alert" hidden>${icon('alert')}<span></span></div>
           <button type="submit" class="btn btn-primary btn-lg" id="auth-submit">${mode === 'login' ? 'Войти' : 'Создать аккаунт'}</button>
           <p class="auth-forgot"><a href="#/forgot">Забыли пароль?</a></p>
+          <p class="auth-forgot"><a href="#/plan-recovery">Восстановить платный доступ</a></p>
         </form>
 
         <p class="auth-switch" style="margin-top:20px">
@@ -1202,13 +1444,83 @@ function renderAuth() {
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const data = await api(endpoint, { method: 'POST', body: payload });
       state.user = data.user;
+      state.stats = null;
+      try {
+        const current = await api('/api/auth/me');
+        state.stats = current.stats;
+      } catch {
+        // Сервер повторно проверит лимит при обработке.
+      }
       state.authMode = 'login';
       toast(mode === 'login' ? 'Вы вошли' : 'Аккаунт создан');
       go('#/home');
     } catch (err) {
+      if (err.code === 'FREE_LIMIT_REACHED') {
+        // Лимит бесплатной версии: тот же email заблокирован для регистрации.
+        // Показываем сообщение, затем открываем страницу выбора тарифа и оплаты.
+        const goPay = await showLimitModal();
+        submitBtn.disabled = false;
+        submitBtn.textContent = mode === 'login' ? 'Войти' : 'Создать аккаунт';
+        if (goPay) goToPricing(email);
+        return;
+      }
       showError(err.message || 'Не удалось выполнить действие');
       submitBtn.disabled = false;
       submitBtn.textContent = mode === 'login' ? 'Войти' : 'Создать аккаунт';
+    }
+  });
+}
+
+/* ------------------------ Восстановление платного доступа ------------------------ */
+
+function renderPlanRecovery(query) {
+  const token = query.get('token');
+  if (token) history.replaceState(null, '', '#/plan-recovery');
+  const main = document.getElementById('main');
+  main.innerHTML = `
+    <section class="page page-narrow">
+      <h1>Восстановление платного доступа</h1>
+      <p class="hint">${token ? 'Задайте новый пароль. Если аккаунт с этим email уже существует, его прежний пароль будет заменён, а все сессии завершены.' : 'Укажите email удалённого аккаунта. Если доступ можно восстановить, мы отправим письмо.'}</p>
+      <form id="plan-recovery-form" class="stack" novalidate>
+        ${token ? `
+          ${passwordFieldHtml({ id: 'recovery-password', name: 'password', label: 'Новый пароль', autocomplete: 'new-password', placeholder: 'Минимум 8 символов' })}
+          <label class="checkbox-row"><input type="checkbox" id="recovery-consent"><span>Я согласен(на) на <a href="#/privacy" target="_blank" rel="noopener">обработку персональных данных</a>.</span></label>
+        ` : `
+          <label class="field-label" for="recovery-email">Email</label>
+          <input class="input" id="recovery-email" type="email" autocomplete="email" required>
+        `}
+        <div id="recovery-message" role="alert" hidden></div>
+        <button type="submit" class="btn btn-primary btn-lg">${token ? 'Восстановить доступ' : 'Отправить ссылку'}</button>
+      </form>
+      <p><a href="#/auth">Назад к входу</a></p>
+    </section>`;
+  bindPasswordToggles(main);
+  const form = document.getElementById('plan-recovery-form');
+  const message = document.getElementById('recovery-message');
+  const button = form.querySelector('button[type="submit"]');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    message.hidden = true;
+    try {
+      const body = token
+        ? { token, password: document.getElementById('recovery-password').value, consent: document.getElementById('recovery-consent').checked }
+        : { email: document.getElementById('recovery-email').value.trim() };
+      const data = await api(`/api/auth/plan-recovery/${token ? 'complete' : 'request'}`, { method: 'POST', body });
+      if (token) {
+        state.user = data.user;
+        const current = await api('/api/auth/me');
+        state.stats = current.stats;
+        go('#/home');
+      } else {
+        message.textContent = data.message;
+        message.hidden = false;
+      }
+    } catch (err) {
+      message.textContent = err.message || 'Не удалось восстановить доступ.';
+      message.hidden = false;
+    } finally {
+      button.disabled = false;
     }
   });
 }
@@ -1224,7 +1536,8 @@ function renderForgot() {
   main.innerHTML = `
     <section class="auth-wrap">
       <div class="auth-illustration" aria-hidden="true">
-        <img src="/assets/illustrations/auth.svg" alt="">
+        <img class="theme-img theme-img-dark" src="/assets/illustrations/auth-dark.png" alt="" width="400" height="400">
+        <img class="theme-img theme-img-light" src="/assets/illustrations/auth-light.png" alt="" width="400" height="400">
         <p class="lead" style="text-align:center;margin-top:16px">Ссылка для восстановления действует 30 минут и срабатывает один раз.</p>
       </div>
       <div class="card auth-card">
@@ -1408,6 +1721,55 @@ async function renderProfile() {
   const user = state.user;
   const stats = state.stats || { jobs: 0, documents: 0 };
 
+  const plan = stats.plan;
+  const free = stats.free;
+  const planCard = plan ? `
+        <div class="card">
+          <h2 style="margin-bottom:12px">Тариф</h2>
+          <div class="kv">
+            <span class="kv-label">Текущий тариф</span>
+            <span class="kv-value">${esc(plan.name)}</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Текстов обработано</span>
+            <span class="kv-value">${plan.texts == null ? Number(stats.originals).toLocaleString('ru-RU') + ' · без лимита' : `${Number(stats.originals).toLocaleString('ru-RU')} из ${Number(plan.texts).toLocaleString('ru-RU')}`}</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Действует до</span>
+            <span class="kv-value">${plan.expiresAt ? esc(formatDate(plan.expiresAt)) : '—'}</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Лимит ввода</span>
+            <span class="kv-value">до ${Number(stats.maxTextChars).toLocaleString('ru-RU')} знаков на текст</span>
+          </div>
+          <div class="row" style="margin-top:16px">
+            <a class="btn btn-secondary btn-sm" href="/pricing.html">Тарифы и оплата</a>
+          </div>
+        </div>` : `
+        <div class="card">
+          <h2 style="margin-bottom:12px">Тариф</h2>
+          <div class="kv">
+            <span class="kv-label">Текущий тариф</span>
+            <span class="kv-value">Бесплатный</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Текстов обработано</span>
+            <span class="kv-value">${Number(free?.generations ?? 0).toLocaleString('ru-RU')} из ${Number(free?.limit ?? 1).toLocaleString('ru-RU')}</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Доступен до</span>
+            <span class="kv-value">${free?.expiresAt ? esc(formatDate(free.expiresAt)) : '—'}</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Лимит ввода</span>
+            <span class="kv-value">до ${Number(stats.maxTextChars).toLocaleString('ru-RU')} знаков на текст</span>
+          </div>
+          <p class="hint" style="margin-top:12px">В платных тарифах: без водяного знака в DOCX, вход до 50 000 знаков.</p>
+          <div class="row" style="margin-top:16px">
+            <a class="btn btn-primary btn-sm" href="/pricing.html">Посмотреть тарифы</a>
+          </div>
+        </div>`;
+
   main.innerHTML = `
     <section class="page">
       <h1>Профиль</h1>
@@ -1430,6 +1792,8 @@ async function renderProfile() {
             <button type="button" class="btn btn-secondary btn-sm" id="logout-btn">${icon('logout')}Выйти</button>
           </div>
         </div>
+
+${planCard}
 
         <div class="card">
           <h2 style="margin-bottom:8px">История</h2>
@@ -1461,7 +1825,7 @@ async function renderProfile() {
   document.getElementById('clear-history-btn').addEventListener('click', async () => {
     const ok = await modalConfirm({
       title: 'Очистить историю?',
-      text: 'Все записи истории будут удалены без возможности восстановления.',
+      text: 'Все записи истории будут удалены без возможности восстановления. Использованные тексты и квота сохранятся: повторная обработка того же текста не спишет лимит повторно, но результат придётся генерировать заново.',
       confirmLabel: 'Очистить',
       danger: true,
     });
@@ -1526,7 +1890,7 @@ async function renderRoute() {
   renderFooter(path);
   const main = document.getElementById('main');
   // Сервис доступен только зарегистрированным пользователям.
-  const publicRoutes = new Set(['auth', 'forgot', 'reset', 'privacy']);
+  const publicRoutes = new Set(['auth', 'forgot', 'reset', 'plan-recovery', 'privacy']);
   if (!state.user && !publicRoutes.has(path)) {
     renderAuthRequired();
     window.scrollTo({ top: 0 });
@@ -1557,6 +1921,9 @@ async function renderRoute() {
         break;
       case 'reset':
         await renderReset(query);
+        break;
+      case 'plan-recovery':
+        renderPlanRecovery(query);
         break;
       case 'profile':
         await renderProfile();

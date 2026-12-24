@@ -271,18 +271,20 @@ a:hover { text-decoration: underline; }
   transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .logo:hover { text-decoration: none; transform: translateY(-2px); }
+/* Знак логотипа: фирменная иконка «Т» с пером. Светлая и тёмная версии
+   переключаются по data-theme; фон иконки совпадает с фоном шапки. */
 .logo-mark {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: none;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--color-accent-hover), var(--color-accent));
-  color: var(--color-on-accent);
   border-radius: 9px;
-  font-weight: 800;
-  font-size: 16px;
-  box-shadow: 0 0 18px rgba(245, 194, 107, 0.35);
+  box-shadow: 0 0 14px rgba(10, 17, 40, 0.28);
+}
+.logo-mark-light { display: none; }
+[data-theme="light"] .logo-mark-dark { display: none; }
+[data-theme="light"] .logo-mark-light { display: block; }
+[data-theme="light"] .logo-mark {
+  box-shadow: 0 2px 10px rgba(30, 50, 90, 0.16);
 }
 .nav {
   position: relative;
@@ -850,6 +852,65 @@ a:hover { text-decoration: underline; }
 .actions-col { display: flex; flex-direction: column; gap: var(--space-3); }
 .actions-col .btn { width: 100%; }
 
+/* Выпадающее подменю «Поменять стиль» в окне сравнения */
+.style-switch { position: relative; display: inline-block; }
+.style-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px) saturate(130%);
+}
+.style-menu[hidden] { display: none; }
+/* Если снизу не хватает места, меню раскрывается вверх (класс ставит app.js). */
+.style-menu--up { top: auto; bottom: calc(100% + 8px); }
+.style-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.style-menu-item:hover,
+.style-menu-item:focus-visible { background: var(--color-accent-soft); color: var(--color-accent); }
+
+/* Бейдж стиля в колонке «Результат»: кликабельный, с меню сформированных стилей */
+.style-badge { position: relative; display: inline-flex; }
+.style-badge-btn {
+  cursor: pointer;
+  font: inherit;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.style-badge-btn:hover,
+.style-badge-btn[aria-expanded="true"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-accent);
+}
+.style-badge-caret { width: 14px; height: 14px; flex: none; }
+.style-badge-btn[aria-expanded="true"] .style-badge-caret { transform: rotate(180deg); }
+.style-badge-menu { left: auto; right: 0; min-width: 180px; }
+
 /* ============ Сравнение ============ */
 .compare-tabs {
   display: inline-flex;
@@ -1108,6 +1169,45 @@ a:hover { text-decoration: underline; }
 .modal p { color: var(--color-muted); font-size: 15px; }
 .modal-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; }
 
+/* ============ Предпросмотр документа ============ */
+.preview-backdrop { padding: var(--space-4); }
+.preview-modal {
+  max-width: 900px;
+  width: 100%;
+  max-height: 92vh;
+  gap: var(--space-3);
+}
+.preview-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.preview-hint { color: var(--color-muted); font-size: 13px; }
+.preview-scroll {
+  overflow: auto;
+  background: #8a8f98;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  justify-content: center;
+}
+.acad-page {
+  width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 20mm 15mm 20mm 30mm;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 14pt;
+  line-height: 1.5;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+.acad-p { margin: 0; text-align: justify; text-indent: 1.25cm; }
+.acad-heading { margin: 0; text-align: center; font-weight: 700; font-size: 14pt; text-indent: 0; }
+.acad-list { margin: 0; padding-left: 1.25cm; }
+.acad-li { text-align: justify; }
+.acad-quote { margin: 0; padding-left: 1.25cm; text-align: justify; font-style: italic; }
+@media (max-width: 640px) {
+  .acad-page { width: 100%; min-height: auto; padding: 15mm 10mm; font-size: 12pt; }
+}
+
 /* ============ Профиль ============ */
 .profile-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .kv { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
@@ -1359,6 +1459,38 @@ a:hover { text-decoration: underline; }
 .spinner {
   border-color: color-mix(in srgb, var(--color-on-accent) 30%, transparent);
   border-top-color: var(--color-on-accent);
+}
+
+/* ============ Тематические изображения ============ */
+/* Пара картинок: тёмная показывается в тёмной теме, светлая — в светлой.
+   Селектор img.theme-img-* перебивает display из .service img,
+   .home-aside img и .auth-illustration img. */
+img.theme-img-light { display: none; }
+[data-theme="light"] img.theme-img-dark { display: none; }
+[data-theme="light"] img.theme-img-light { display: block; }
+
+.home-aside .theme-img { max-width: 280px; margin: 0 auto; border-radius: 28px; }
+@media (min-width: 768px) {
+  /* Опускаем иллюстрацию ниже декоративной луны в правом верхнем углу. */
+  .home-aside { padding-top: 150px; }
+}
+.auth-illustration .theme-img { max-width: 300px; border-radius: 28px; }
+.service .theme-img { border-radius: 24px; }
+.empty-state .theme-img { max-width: 240px; margin: 0 auto; border-radius: 24px; }
+.history-logo { display: none; }
+@media (min-width: 1024px) {
+  /* Логотип висит под декоративной луной (top 7%, right 10%, 110px + свечение)
+     и отделён от списка истории, чтобы не наслаиваться на записи. */
+  .history-logo {
+    display: block;
+    position: fixed;
+    top: calc(7vh + 215px);
+    right: calc(10% - 95px);
+    width: 300px;
+    height: auto;
+    border-radius: 24px;
+    pointer-events: none;
+  }
 }
 
 /* ============ Адаптив ============ */

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR, DB_PATH, IS_AMVERA, TTL_MS } from './config.js';
+import { initPlanAccounting, cleanupPlanAccounting } from './plan-accounting.js';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 export const db = new DatabaseSync(DB_PATH);
@@ -13,6 +15,7 @@ const journalMode = JOURNAL_MODES.has(requestedJournal)
   : (IS_AMVERA ? 'DELETE' : 'WAL');
 db.exec(`PRAGMA journal_mode = ${journalMode};`);
 db.exec('PRAGMA foreign_keys = ON;');
+initPlanAccounting(db);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -105,10 +108,149 @@ CREATE TABLE IF NOT EXISTS password_resets (
   used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_resets_user ON password_resets(user_id, created_at DESC);
+
+-- Счётчик по email: живёт дольше аккаунта и не сбрасывается
+-- при удалении аккаунта. Запись удаляется через TTL от последней генерации.
+CREATE TABLE IF NOT EXISTS email_usage (
+  email TEXT PRIMARY KEY,
+  generations INTEGER NOT NULL DEFAULT 0,
+  last_generated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_usage_expires ON email_usage(expires_at);
+
+-- Уникальные оригиналы, обработанные email: лимит считается по количеству
+-- разных оригиналов, а не по числу вызовов обработки. Один оригинал можно
+-- бесплатно обработать во всех стилях.
+CREATE TABLE IF NOT EXISTS email_originals (
+  email TEXT NOT NULL,
+  original_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (email, original_hash)
+);
+CREATE TABLE IF NOT EXISTS free_reservations (
+  email TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL
+);
 `);
 
 export const nowIso = () => new Date().toISOString();
 export const expiryIso = (fromMs = Date.now()) => new Date(fromMs + TTL_MS).toISOString();
+
+/** Нормализация email для счётчика генераций (то же правило, что и при входе). */
+function usageEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+/**
+ * Сколько уникальных оригиналов уже обработал email. Записи с истёкшим TTL
+ * не учитываются (их удаляет cleanupExpired, но проверка не должна зависеть
+ * от его запуска).
+ */
+export function getEmailGenerations(email) {
+  const key = usageEmail(email);
+  if (!key) return 0;
+  const row = db.prepare('SELECT generations, expires_at FROM email_usage WHERE email = ?').get(key);
+  if (!row) return 0;
+  if (row.expires_at <= nowIso()) return 0;
+  return Number(row.generations) || 0;
+}
+
+/** Хэш оригинала: по нему определяется, обрабатывался ли этот текст ранее. */
+export function hashOriginal(text) {
+  return crypto.createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex');
+}
+
+/** Актуальная (не истёкшая) запись счётчика email или null. */
+function activeEmailUsage(key, nowStr = nowIso()) {
+  const row = db.prepare('SELECT generations, expires_at FROM email_usage WHERE email = ?').get(key);
+  if (!row) return null;
+  if (row.expires_at <= nowStr) return null;
+  return row;
+}
+
+/** true, если этот оригинал данным email ещё не обрабатывался (в пределах TTL). */
+export function isNewEmailOriginal(email, text) {
+  const key = usageEmail(email);
+  if (!key) return true;
+  if (!activeEmailUsage(key)) return true;
+  const row = db.prepare('SELECT 1 AS found FROM email_originals WHERE email = ? AND original_hash = ?')
+    .get(key, hashOriginal(text));
+  return !row;
+}
+
+export function reserveFreeOriginal(email, text, limit) {
+  const key = usageEmail(email);
+  const token = crypto.randomUUID();
+  const now = nowIso();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('DELETE FROM free_reservations WHERE email = ? AND expires_at <= ?').run(key, now);
+    if (db.prepare('SELECT 1 FROM free_reservations WHERE email = ?').get(key)) {
+      throw Object.assign(new Error('Дождитесь завершения текущей обработки.'), { code: 'PLAN_BUSY' });
+    }
+    if (isNewEmailOriginal(key, text) && getEmailGenerations(key) >= limit) {
+      throw Object.assign(new Error('Рекомендуем приобрести платную версию.'), { code: 'FREE_LIMIT_REACHED' });
+    }
+    db.prepare('INSERT INTO free_reservations (email, token, expires_at) VALUES (?, ?, ?)')
+      .run(key, token, new Date(Date.now() + 300000).toISOString());
+    db.exec('COMMIT');
+    return token;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function cancelFreeReservation(token) {
+  db.prepare('DELETE FROM free_reservations WHERE token = ?').run(token);
+}
+
+/**
+ * Фиксирует обработку оригинала email. Новый оригинал увеличивает счётчик
+ * и продлевает TTL на 10 дней; повторный оригинал (другой стиль) счётчик
+ * не меняет, но TTL продлевает.
+ */
+export function recordEmailOriginal(email, text, now = Date.now()) {
+  const key = usageEmail(email);
+  if (!key) return 0;
+  const nowStr = new Date(now).toISOString();
+  const expiresAt = new Date(now + TTL_MS).toISOString();
+  const hash = hashOriginal(text);
+  const usage = activeEmailUsage(key, nowStr);
+  if (!usage) {
+    // Срок хранения истёк — старые оригиналы больше не учитываются.
+    db.prepare('DELETE FROM email_originals WHERE email = ?').run(key);
+    db.prepare(`
+      INSERT INTO email_usage (email, generations, last_generated_at, expires_at)
+      VALUES (?, 1, ?, ?)
+      ON CONFLICT(email) DO UPDATE SET
+        generations = 1,
+        last_generated_at = excluded.last_generated_at,
+        expires_at = excluded.expires_at
+    `).run(key, nowStr, expiresAt);
+    db.prepare('INSERT OR IGNORE INTO email_originals (email, original_hash, created_at) VALUES (?, ?, ?)')
+      .run(key, hash, nowStr);
+    return 1;
+  }
+  const exists = db.prepare('SELECT 1 AS found FROM email_originals WHERE email = ? AND original_hash = ?')
+    .get(key, hash);
+  if (!exists) {
+    db.prepare('INSERT OR IGNORE INTO email_originals (email, original_hash, created_at) VALUES (?, ?, ?)')
+      .run(key, hash, nowStr);
+    db.prepare(`
+      UPDATE email_usage
+      SET generations = generations + 1, last_generated_at = ?, expires_at = ?
+      WHERE email = ?
+    `).run(nowStr, expiresAt, key);
+  } else {
+    db.prepare('UPDATE email_usage SET last_generated_at = ?, expires_at = ? WHERE email = ?')
+      .run(nowStr, expiresAt, key);
+  }
+  const row = db.prepare('SELECT generations FROM email_usage WHERE email = ?').get(key);
+  return Number(row?.generations) || 0;
+}
 
 export function trackEvent(userId, event, meta = {}) {
   try {
@@ -269,7 +411,20 @@ export function cleanupExpired(now = Date.now()) {
   const delJobs = db.prepare('DELETE FROM processing_jobs WHERE expires_at <= ?').run(nowStr);
   const delDocs = db.prepare('DELETE FROM documents WHERE expires_at <= ?').run(nowStr);
   const delSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowStr);
-  return { jobs: delJobs.changes, documents: delDocs.changes, sessions: delSessions.changes };
+  db.prepare('DELETE FROM free_reservations WHERE expires_at <= ?').run(nowStr);
+  const paidPlans = cleanupPlanAccounting(db, now);
+  const delEmailOriginals = db.prepare(
+    'DELETE FROM email_originals WHERE email IN (SELECT email FROM email_usage WHERE expires_at <= ?)',
+  ).run(nowStr);
+  const delEmailUsage = db.prepare('DELETE FROM email_usage WHERE expires_at <= ?').run(nowStr);
+  return {
+    jobs: delJobs.changes,
+    documents: delDocs.changes,
+    sessions: delSessions.changes,
+    emailUsage: delEmailUsage.changes,
+    emailOriginals: delEmailOriginals.changes,
+    paidPlans,
+  };
 }
 
 /**
@@ -289,6 +444,10 @@ export function wipeAllUsers() {
     del('expiredJobs', 'DELETE FROM expired_jobs');
     del('analyticsEvents', 'DELETE FROM analytics_events');
     del('usageLog', 'DELETE FROM usage_log');
+    del('freeReservations', 'DELETE FROM free_reservations');
+    del('emailOriginals', 'DELETE FROM email_originals');
+    del('emailUsage', 'DELETE FROM email_usage');
+    db.prepare('UPDATE paid_plans SET user_id = 0 WHERE user_id <> 0').run();
     del('users', 'DELETE FROM users');
     try { db.exec('DELETE FROM sqlite_sequence'); } catch { /* таблицы может не быть */ }
     db.exec('COMMIT');
@@ -303,8 +462,8 @@ export function startCleanupJob(intervalMs = 60 * 60 * 1000) {
   const run = () => {
     try {
       const res = cleanupExpired();
-      if (res.jobs || res.documents || res.sessions) {
-        console.log(`[cleanup] удалено: записей ${res.jobs}, документов ${res.documents}, сессий ${res.sessions}`);
+      if (res.jobs || res.documents || res.sessions || res.emailUsage || res.emailOriginals) {
+        console.log(`[cleanup] удалено: записей ${res.jobs}, документов ${res.documents}, сессий ${res.sessions}, счётчиков email ${res.emailUsage}, оригиналов email ${res.emailOriginals}`);
       }
     } catch (err) {
       console.error('[cleanup] ошибка:', err.message);

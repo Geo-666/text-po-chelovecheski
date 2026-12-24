@@ -214,8 +214,20 @@ function escapeRegExp(str) {
 }
 
 function containsToken(normalizedResult, token) {
+  const value = token.kind === 'number' ? normalizeNumber(token.value) : token.value;
+  if (value.length > 1000) {
+    const prefix = token.kind === 'name' && !token.exact ? value.slice(0, -2) : value;
+    const boundary = token.kind === 'number' ? /\d/ : /[a-zà-öø-ÿœа-яё]/;
+    let position = normalizedResult.indexOf(prefix);
+    while (position !== -1) {
+      const before = normalizedResult[position - 1] || '';
+      const after = normalizedResult[position + prefix.length] || '';
+      if (!boundary.test(before) && (token.kind === 'name' && !token.exact || !boundary.test(after))) return true;
+      position = normalizedResult.indexOf(prefix, position + 1);
+    }
+    return false;
+  }
   if (token.kind === 'number') {
-    const value = normalizeNumber(token.value);
     const re = new RegExp(`(?<!\\d)${escapeRegExp(value)}(?!\\d)`);
     return re.test(normalizedResult);
   }

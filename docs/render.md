@@ -58,7 +58,7 @@
    `https://text-po-chelovecheski.onrender.com`.
 2. Откройте `https://ВАШ-АДРЕС/api/health` — должен вернуться JSON:
    ```json
-   {"ok":true,"ttlDays":10,"maxTextChars":10000,"maxFileBytes":1048576,"ai":{"enabled":true,"model":"GigaChat-2"}}
+   {"ok":true,"ttlDays":10,"maxTextChars":10000,"ai":{"enabled":true,"model":"GigaChat-2"}}
    ```
    `ai.enabled` зависит от того, задан ли `GIGACHAT_CRED`.
 3. Откройте сам сайт — страница входа → «Регистрация» → создайте аккаунт

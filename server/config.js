@@ -61,9 +61,26 @@ export const TTL_DAYS = Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 10;
 export const TTL_MS = Math.round(TTL_DAYS * 24 * 60 * 60 * 1000);
 
 export const PORT = Number(process.env.PORT) || 3000;
-export const MAX_TEXT_CHARS = 10000;
-export const MAX_FILE_BYTES = 1024 * 1024;
+export const MAX_TEXT_CHARS = 5000;
+// Лимит ввода для администраторов и платных тарифов (знаков на текст).
+export const ADMIN_MAX_CHARS = 50000;
 export const MAX_HTML_BYTES = 200 * 1024;
+
+/* ---------------- Администраторы приложения ----------------
+ * Email-адреса администраторов через запятую (ADMIN_EMAILS в .env).
+ * На их аккаунтах не действуют ограничения тарифов: нет квоты
+ * оригиналов, вход до 50 000 знаков, DOCX без водяного знака.
+ */
+export const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
+  .split(',')
+  .map((v) => v.trim().toLowerCase())
+  .filter(Boolean);
+export function isAdminEmail(email) {
+  return ADMIN_EMAILS.includes(String(email || '').trim().toLowerCase());
+}
+// Лимит бесплатной версии: сколько генераций текста доступно одному email
+// (счётчик живёт дольше аккаунта и не сбрасывается при удалении аккаунта).
+export const FREE_GENERATIONS_LIMIT = 1;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // На длинный текст (до 10 000 знаков) уходит несколько запросов к GigaChat,
 // поэтому запас по времени — 60 секунд.

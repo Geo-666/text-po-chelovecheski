@@ -52,6 +52,16 @@ export function buildResetLetter({ link, expiresMinutes }) {
   return { subject, text, html };
 }
 
+export async function sendPlanRecoveryEmail({ to, link }) {
+  if (!isMailConfigured()) throw Object.assign(new Error('SMTP is not configured'), { code: 'MAIL_NOT_CONFIGURED' });
+  await getTransport().sendMail({
+    from: SMTP_FROM,
+    to,
+    subject: 'Восстановление платного доступа — Text-Forme',
+    text: `Для восстановления доступа перейдите по ссылке: ${link}\nСсылка действует 30 минут и используется один раз. Если вы не запрашивали восстановление, проигнорируйте письмо.`,
+  });
+}
+
 export async function sendResetEmail({ to, link, expiresMinutes }) {
   const { subject, text, html } = buildResetLetter({ link, expiresMinutes });
   await getTransport().sendMail({ from: SMTP_FROM, to, subject, text, html });

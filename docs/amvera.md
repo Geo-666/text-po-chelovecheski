@@ -155,7 +155,7 @@ base64-варианты: `SMTP_PASS_B64`, `GIGACHAT_CRED_B64`,
 
 1. Откройте `https://ВАШ-АДРЕС/api/health` — ожидается JSON:
    ```json
-   {"ok":true,"ttlDays":10,"maxTextChars":10000,"maxFileBytes":1048576,"ai":{"enabled":true,"model":"GigaChat-2"}}
+   {"ok":true,"ttlDays":10,"maxTextChars":10000,"ai":{"enabled":true,"model":"GigaChat-2"}}
    ```
    Если `GIGACHAT_CRED` не задан, будет `"ai":{"enabled":false,...}`.
 2. Откройте сам сайт → **Регистрация** → создайте аккаунт с согласием на ПДн.

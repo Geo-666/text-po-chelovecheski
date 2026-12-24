@@ -26,6 +26,13 @@ test('потеря числа фиксируется', () => {
   assert.ok(values.includes('95'));
 });
 
+test('длинное число проверяется целиком с границами', () => {
+  const number = '7'.repeat(2000);
+  assert.equal(verifyFacts(number, number).verified, true);
+  assert.equal(verifyFacts(number, `1${number}1`).verified, false);
+  assert.equal(verifyFacts(number, '123').verified, false);
+});
+
 test('изменение числа фиксируется', () => {
   const facts = verifyFacts('В 2024 году было 95 студентов.', 'В 2024 году было 96 студентов.');
   assert.equal(facts.verified, false);

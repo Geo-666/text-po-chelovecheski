@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Согласие на обработку персональных данных для сервиса Text-Forme — отдельный документ.">
+  <meta name="theme-color" content="#0a1128" id="theme-color-meta">
+  <title>Согласие на обработку персональных данных — Text-Forme</title>
+
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon/favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon/favicon-48x48.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon/apple-touch-icon.png">
+
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/legal.css">
+  <script type="module" src="/design.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+
+  <div id="winter-scene" class="winter-scene" aria-hidden="true">
+    <div class="scene-stars"></div>
+    <div class="scene-moon"></div>
+    <div class="scene-trees">
+      <span class="scene-tree" style="--x:5%;--w:86px;--h:180px;--o:.85"></span>
+      <span class="scene-tree" style="--x:15%;--w:54px;--h:112px;--o:.6"></span>
+      <span class="scene-tree" style="--x:24%;--w:38px;--h:80px;--o:.42"></span>
+      <span class="scene-tree" style="--x:80%;--w:96px;--h:200px;--o:.8"></span>
+      <span class="scene-tree" style="--x:91%;--w:58px;--h:124px;--o:.55"></span>
+    </div>
+    <div class="scene-hills scene-hills-back"></div>
+    <div class="scene-hills scene-hills-front"></div>
+  </div>
+
+  <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="trail-canvas" class="trail-canvas" aria-hidden="true"></canvas>
+
+  <header id="header" class="header">
+    <div class="header-inner">
+      <a class="logo" href="/pricing.html" aria-label="Text-Forme — к тарифам">
+        <img class="logo-mark logo-mark-light" src="/assets/favicon/icon_base.png" alt="" width="512" height="512">
+        <img class="logo-mark logo-mark-dark" src="/assets/favicon/icon_base_dark.png" alt="" width="512" height="512">
+        <span class="logo-text">Text-Forme</span>
+      </a>
+      <div class="header-right">
+        <nav class="nav" id="nav" aria-label="Основная навигация">
+          <span class="nav-pill" aria-hidden="true"></span>
+          <span class="nav-item" style="--i:0"><a class="nav-link" href="/pricing.html">Тарифы и оплата</a></span>
+          <span class="nav-item" style="--i:1"><a class="nav-link btn-nav" id="header-account" href="/#/auth">Войти в аккаунт</a></span>
+        </nav>
+        <button type="button" class="btn btn-icon btn-ghost theme-toggle" id="theme-toggle" aria-label="Переключить тему" title="Переключить тему">
+          <span class="icon-sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span>
+          <span class="icon-moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
+        </button>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Открыть меню" aria-expanded="false" aria-controls="nav">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main legal-page">
+    <article class="legal-doc">
+      <h1>Согласие на обработку персональных данных</h1>
+      <p class="doc-meta">Отдельный документ. Редакция от 24 декабря 2026 г.</p>
+
+      <p>Настоящее согласие является отдельным документом и не входит в текст Публичной оферты и Политики конфиденциальности. Отмечая соответствующий чекбокс на странице оплаты, субъект персональных данных свободно, своей волей и в своём интересе даёт согласие на обработку своих персональных данных на условиях, изложенных ниже.</p>
+
+      <h2>1. Оператор персональных данных</h2>
+      <div class="requisites-box">
+        <strong>Оператор:</strong> ИП [Фамилия Имя Отчество]<br>
+        <strong>ИНН:</strong> [укажите ИНН]<br>
+        <strong>ОГРНИП:</strong> [укажите ОГРНИП]<br>
+        <strong>Электронная почта для обращений:</strong> <a href="mailto:hello@textforme.example">hello@textforme.example</a>
+      </div>
+
+      <h2>2. Перечень персональных данных</h2>
+      <p>Согласие даётся на обработку следующих персональных данных:</p>
+      <ul>
+        <li>фамилия, имя (в объёме, указанном субъектом);</li>
+        <li>адрес электронной почты;</li>
+        <li>сведения об оплате и выбранном тарифе (без данных банковской карты: реквизиты карты вводятся только на стороне платёжного провайдера);</li>
+        <li>тексты и загруженные документы, переданные для обработки, а также история генераций;</li>
+        <li>хэш (SHA-256) обработанных оригиналов текста — для учёта тарифа и лимитов без хранения самого текста в таблице учёта;</li>
+        <li>технические данные: IP-адрес, сведения о браузере и устройстве, дата и время обращения к сервису.</li>
+      </ul>
+
+      <h2>3. Цели обработки</h2>
+      <ul>
+        <li>заключение и исполнение договора оказания услуг, предоставление доступа к сервису Text-Forme;</li>
+        <li>идентификация субъекта в сервисе и обеспечение работы аккаунта;</li>
+        <li>формирование и направление электронного чека на указанный e-mail;</li>
+        <li>связь по вопросам оплаты, доступа, возвратов и поддержки;</li>
+        <li>обеспечение безопасности сервиса, предотвращение злоупотреблений и исполнение требований законодательства.</li>
+      </ul>
+
+      <h2>4. Перечень действий с персональными данными</h2>
+      <p>Субъект соглашается на осуществление следующих действий: сбор, запись, систематизация, накопление, хранение, уточнение (обновление, изменение), извлечение, использование, передача (предоставление, доступ), обезличивание, блокирование, удаление, уничтожение. Обработка осуществляется с использованием средств автоматизации и без их использования.</p>
+      <p>Передача персональных данных допускается: провайдеру размещения (для хранения данных и функционирования сервиса), платёжному провайдеру (для проведения оплаты и формирования чека), почтовому сервису (для отправки писем), сервису GigaChat (для переписывания текста при использовании искусственного интеллекта), а также в случаях, предусмотренных законодательством Российской Федерации.</p>
+
+      <h2>5. Срок действия согласия</h2>
+      <p>Согласие действует с момента его предоставления до достижения целей обработки либо до его отзыва субъектом персональных данных. Тексты, история обработок и загруженные документы удаляются через 10 календарных дней с даты их создания, если иной срок не установлен законом или договором, а также незамедлительно — по обращению субъекта или при удалении аккаунта. Удаление истории не влияет на использованную квоту и право на оставшиеся стили обработанного текста. Сведения о платном тарифе хранятся до окончания срока тарифа.</p>
+
+      <h2>6. Порядок отзыва согласия</h2>
+      <p>Субъект вправе отозвать согласие, направив письменное уведомление на адрес электронной почты оператора <a href="mailto:hello@textforme.example">hello@textforme.example</a>. После получения отзыва оператор прекращает обработку и уничтожает персональные данные в срок, не превышающий 10 рабочих дней с даты получения отзыва, за исключением данных, которые оператор обязан хранить в силу закона.</p>
+
+      <h2>7. Подтверждение</h2>
+      <p>Субъект подтверждает, что ознакомлен с Политикой конфиденциальности, действует от своего имени, достиг 18 лет и понимает, что без согласия на обработку персональных данных оформление доступа к сервису невозможно.</p>
+      <p>Согласие не является частью Публичной оферты или Политики конфиденциальности и оформляется отдельным документом. Ознакомиться с <a href="/privacy.html">Политикой конфиденциальности</a> и <a href="/offer.html">Публичной офертой</a> можно на отдельных страницах.</p>
+
+      <p style="margin-top:24px"><a class="btn btn-secondary back-link" href="/pricing.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Вернуться к тарифам</a></p>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div>
+          <h3>Реквизиты исполнителя</h3>
+          <p class="requisites">
+            <strong>Исполнитель:</strong> ИП [Фамилия Имя Отчество]<br>
+            <strong>ИНН:</strong> [укажите ИНН]<br>
+            <strong>ОГРНИП:</strong> [укажите ОГРНИП]<br>
+            <strong>E-mail для обращений:</strong> <a href="mailto:hello@textforme.example">hello@textforme.example</a>
+          </p>
+        </div>
+        <div>
+          <h3>Документы</h3>
+          <nav class="footer-links" aria-label="Правовые документы">
+            <a href="/offer.html">Публичная оферта</a>
+            <a href="/consent.html">Согласие на обработку персональных данных</a>
+            <a href="/privacy.html">Политика конфиденциальности</a>
+          </nav>
+        </div>
+      </div>
+      <p class="footer-copy">© 2026 Text-Forme. Сервис помогает создать черновик и оформить текст. Итоговую работу дорабатывайте и проверяйте самостоятельно.</p>
+    </div>
+  </footer>
+</body>
+</html>

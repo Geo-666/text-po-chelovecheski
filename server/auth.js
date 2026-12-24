@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { db, nowIso, trackEvent } from './db.js';
+import { db, nowIso, trackEvent, getEmailGenerations } from './db.js';
 import {
-  COOKIE_NAME, CONSENT_VERSION, SESSION_TTL_MS, COOKIE_SECURE,
+  COOKIE_NAME, CONSENT_VERSION, SESSION_TTL_MS, COOKIE_SECURE, FREE_GENERATIONS_LIMIT,
 } from './config.js';
 import { parseCookies, sendError } from './http.js';
 
@@ -45,6 +45,14 @@ export function registerUser({ email, password, consent }) {
   if (existing) {
     const err = new Error('Аккаунт с таким email уже существует');
     err.code = 'EMAIL_TAKEN';
+    throw err;
+  }
+  // Лимит бесплатной версии по email: даже после удаления аккаунта
+  // повторная регистрация с тем же email блокируется. Считаются уникальные
+  // оригиналы, обработанные этим email.
+  if (getEmailGenerations(normalized) >= FREE_GENERATIONS_LIMIT) {
+    const err = new Error('Рекомендуем приобрести платную версию.');
+    err.code = 'FREE_LIMIT_REACHED';
     throw err;
   }
   const salt = crypto.randomBytes(16).toString('hex');
